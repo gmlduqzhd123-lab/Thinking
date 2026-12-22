@@ -628,6 +628,42 @@ async function testHoverContrast(browser) {
   log('명암비: 마우스를 올린 버튼의 글씨가 모두 읽힘(4.5 이상)', checked > 100 && low.length === 0, `${checked}개 확인${low.length ? `, 낮음 ${low.length}개: ${low.join(', ')}` : ''}`);
 }
 
+// 막대 그림은 화면 너비에 맞춰 줄어드므로, 글씨는 그림 밖 본문 크기로 두어야 휴대폰에서도 읽힌다
+async function testBarTextSize(browser) {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const page = await context.newPage();
+  await page.goto(`${BASE}lesson.html`, { waitUntil: 'domcontentloaded' });
+  const problems = [];
+  let bars = 0;
+  const measure = async label => {
+    const r = await page.evaluate(() => {
+      const figures = [...document.querySelectorAll('.fraction:not(.fraction-circle, .fraction-numberline, .fraction-cup), .overlap-comparison, .fair-cut-figure, .trap-experiment-content, .bridge-figure')].filter(f => f.checkVisibility());
+      return { bars: figures.length, bad: figures.flatMap(f => {
+        const inside = [...f.querySelectorAll('svg text')].map(t => t.textContent);
+        const note = f.querySelector('figcaption, .bar-note');
+        const size = note ? parseFloat(getComputedStyle(note).fontSize) : 0;
+        return [...inside, ...(size >= 16 ? [] : [`${f.className} 설명 ${size}px`])];
+      }) };
+    });
+    bars += r.bars;
+    problems.push(...r.bad.map(b => `${label} ${b}`));
+  };
+  await measure('1단계');
+  await page.click('button[data-step-index="1"]');
+  await page.click('button[data-explore-tab="all"]');
+  await page.click('button[data-action="toggle-overlap"]');
+  await page.click('button[data-action="toggle-trap"]');
+  await measure('2단계');
+  await page.click('button[data-step-index="2"]');
+  await measure('3단계');
+  await page.click('button[data-pick-poll="transfer"][data-pick-choice="B"]');
+  await measure('3단계 고른 뒤');
+  await page.click('button[data-step-index="3"]');
+  await measure('4단계');
+  log('막대 그림 글씨: 휴대폰에서도 그림 밖 16px 이상으로 표시', bars >= 12 && problems.length === 0, `${bars}개 확인${problems.length ? `, 작음: ${problems.join(', ')}` : ''}`);
+  await context.close();
+}
+
 async function testRememberedSettings(browser) {
   const context = await browser.newContext();
   const page = await context.newPage();
@@ -715,6 +751,7 @@ try {
   await testAnswerFairnessAndAccess(browser);
   await testClassroomLayout(browser);
   await testHoverContrast(browser);
+  await testBarTextSize(browser);
   await testRememberedSettings(browser);
   await testLessonAiPanelFeatures(browser);
 } finally {
