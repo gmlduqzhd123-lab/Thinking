@@ -370,7 +370,9 @@ function choiceLabel(choice: Choice | null, dA: number, dB: number, poll: Poll =
 function renderChoiceButtons(poll: Poll, dA: number, dB: number): string {
   const selected = myChoices[poll];
   const [leftD, rightD] = isTransferReversed(poll) ? [dB, dA] : [dA, dB];
-  const icons = [miniFracSvg(leftD), miniFracSvg(rightD), '', ''];
+  // 1단계 처음 생각에서는 미니 막대 길이가 곧 정답이므로, 교사가 눈금 힌트를 켰을 때만 보여 준다.
+  const showIcons = poll !== 'first' || spoilerPreview;
+  const icons = showIcons ? [miniFracSvg(leftD), miniFracSvg(rightD), '', ''] : ['', '', '', ''];
   const labels = [
     `A. 1/${leftD}이 더 크다`,
     `B. 1/${rightD}이 더 크다`,
@@ -980,12 +982,18 @@ function renderCheckPhase(): string {
   </div>`;
 }
 
+/** 재선택·응용 문제에 개인 선택이나 학급 거수 기록이 있으면 답한 것으로 본다. */
+function isPollAnswered(poll: Poll): boolean {
+  return myChoices[poll] !== null || hasPollInput(pollData[poll]);
+}
+
 /** 4단계: 성장 카드 + 2열 규칙/편지 + 2열 브릿지/스탬프 + 하단 교사 독. */
 function renderResultPhase(): string {
-  clearedUnits.add(selectedUnitId);
+  const stampEarned = isPollAnswered('again') && isPollAnswered('transfer');
+  if (stampEarned) clearedUnits.add(selectedUnitId);
   const { first: [fA, fB], transfer: [tA, tB] } = activeDenominators();
   const story = storyDilemmas[selectedUnitId] ?? storyDilemmas.M01;
-  const blankText = notebookBlankRevealed ? '작아집니다!' : ruleChoice === 'bigger' ? '커집니다(?)' : ruleChoice === 'same' ? '같습니다(?)' : '______';
+  const blankText = notebookBlankRevealed ? '작아집니다' : ruleChoice === 'bigger' ? '커집니다(?)' : ruleChoice === 'same' ? '같습니다(?)' : '______';
 
   const againCorrect = myChoices.again === correctChoiceForPoll('again');
   const transferCorrect = myChoices.transfer === correctChoiceForPoll('transfer');
@@ -993,7 +1001,9 @@ function renderResultPhase(): string {
     ? '🏆 최고예요! 단위분수의 크기 비교 원리를 완벽하게 마스터했어요!'
     : againCorrect || transferCorrect
       ? '🌟 참 잘했어요! 더 많이 나눌수록 한 조각이 작아진다는 점을 발견했어요!'
-      : '🌱 끝까지 스스로 실험하며 단위분수의 비밀을 탐구했어요!';
+      : stampEarned
+        ? '🌱 끝까지 스스로 실험하며 단위분수의 비밀을 탐구했어요!'
+        : '✏️ 아직 답하지 않은 문제가 있어요. 3단계의 두 문제에 답하면 스탬프를 받아요!';
 
   const n = parseParticipants(participantsRaw);
   const firstPoll = !pollBlind && n && pollData.first ? validateCounts(pollData.first, n) : null;
@@ -1038,14 +1048,17 @@ function renderResultPhase(): string {
       : '👆 똑같은 1/5 조각을 2개 모은 2/5와 3개 모은 3/5 중 더 큰 쪽을 골라 보세요!';
 
   const allUnits = listUnits();
-  const nextUncleared = allUnits.find(u => !clearedUnits.has(u.id)) ?? allUnits[(allUnits.findIndex(u => u.id === selectedUnitId) + 1) % allUnits.length];
+  // 스탬프를 받지 않고 넘어가도 지금 이야기로 되돌아오지 않게, 다음 순서부터 찾는다.
+  const currentIdx = allUnits.findIndex(u => u.id === selectedUnitId);
+  const otherUnits = [...allUnits.slice(currentIdx + 1), ...allUnits.slice(0, currentIdx)];
+  const nextUncleared = otherUnits.find(u => !clearedUnits.has(u.id)) ?? otherUnits[0];
   const stampsHtml = allUnits.map(u => {
     const done = clearedUnits.has(u.id);
-    return `<div class="stamp-item ${done ? 'stamp-done' : ''}"><span class="stamp-icon">${done ? '🎖️ 클리어!' : '🔒 미도전'}</span><strong>${u.title}</strong></div>`;
+    return `<div class="stamp-item ${done ? 'stamp-done' : ''}"><span class="stamp-icon">${done ? '🎖️ 클리어!' : u.id === selectedUnitId ? '✏️ 도전 중' : '🔒 미도전'}</span><strong>${u.title}</strong></div>`;
   }).join('');
 
   return `<div class="step-card">
-    <div id="confetti-burst" class="confetti-burst" aria-hidden="true"><svg viewBox="0 0 600 28" preserveAspectRatio="none"><circle cx="45" cy="14" r="5" fill="#f59e0b"/><rect x="110" y="6" width="10" height="6" rx="2" fill="#3b82f6"/><circle cx="185" cy="18" r="6" fill="#10b981"/><rect x="260" y="5" width="12" height="6" rx="2" fill="#ec4899"/><circle cx="340" cy="16" r="5" fill="#8b5cf6"/><rect x="415" y="8" width="10" height="6" rx="2" fill="#f97316"/><circle cx="490" cy="12" r="6" fill="#06b6d4"/><rect x="550" y="6" width="10" height="6" rx="2" fill="#eab308"/></svg></div>
+    ${stampEarned ? `<div id="confetti-burst" class="confetti-burst" aria-hidden="true"><svg viewBox="0 0 600 28" preserveAspectRatio="none"><circle cx="45" cy="14" r="5" fill="#f59e0b"/><rect x="110" y="6" width="10" height="6" rx="2" fill="#3b82f6"/><circle cx="185" cy="18" r="6" fill="#10b981"/><rect x="260" y="5" width="12" height="6" rx="2" fill="#ec4899"/><circle cx="340" cy="16" r="5" fill="#8b5cf6"/><rect x="415" y="8" width="10" height="6" rx="2" fill="#f97316"/><circle cx="490" cy="12" r="6" fill="#06b6d4"/><rect x="550" y="6" width="10" height="6" rx="2" fill="#eab308"/></svg></div>` : ''}
     <h2 tabindex="-1">④ 오늘의 발견 · 성장 카드와 마스터 스탬프</h2>
     <div class="solo-report-card" role="region" aria-label="내 생각의 성장 카드">
       <p class="praise-badge">${growthMessage}</p>
@@ -1066,7 +1079,7 @@ function renderResultPhase(): string {
         <div class="notebook-line"><p>"같은 전체를 똑같이 더 많이 나눌수록(분모가 커질수록), 한 조각의 크기는 <strong class="notebook-blank">[ ${blankText} ]</strong>"</p></div>
         <div class="rule-word-cards" role="group" aria-label="빈칸에 들어갈 알맞은 말 고르기">
           <button type="button" data-rule-choice="bigger" class="secondary-btn rule-card-btn ${ruleChoice === 'bigger' ? 'rule-card-wrong' : ''}" aria-pressed="${ruleChoice === 'bigger'}">📈 커집니다</button>
-          <button type="button" data-rule-choice="smaller" data-action="toggle-notebook-blank" class="secondary-btn rule-card-btn ${notebookBlankRevealed ? 'solo-choice-selected' : ''}" aria-pressed="${notebookBlankRevealed}">📉 작아집니다!</button>
+          <button type="button" data-rule-choice="smaller" data-action="toggle-notebook-blank" class="secondary-btn rule-card-btn ${notebookBlankRevealed ? 'solo-choice-selected' : ''}" aria-pressed="${notebookBlankRevealed}">📉 작아집니다</button>
           <button type="button" data-rule-choice="same" class="secondary-btn rule-card-btn ${ruleChoice === 'same' ? 'rule-card-wrong' : ''}" aria-pressed="${ruleChoice === 'same'}">🟰 같습니다</button>
         </div>
         ${ruleFeedbackHtml}
@@ -1077,6 +1090,7 @@ function renderResultPhase(): string {
           <button type="button" data-letter-choice="correct" class="secondary-btn letter-choice-btn ${friendLetterChoice === 'correct' ? 'solo-choice-selected' : ''}" aria-pressed="${friendLetterChoice === 'correct'}">💌 "같은 전체를 더 많이 나눌수록 한 조각의 크기는 작아지기 때문이야!"</button>
           <button type="button" data-letter-choice="wrong" class="secondary-btn letter-choice-btn ${friendLetterChoice === 'wrong' ? 'rule-card-wrong' : ''}" aria-pressed="${friendLetterChoice === 'wrong'}">💌 "분모 숫자가 크면 한 조각의 크기도 항상 커지기 때문이야!"</button>
         </div>
+        <p class="print-only letter-print-line">${friendLetterChoice === 'correct' ? '💌 "같은 전체를 더 많이 나눌수록 한 조각의 크기는 작아지기 때문이야!"' : `${story.friend}에게: ${'_'.repeat(30)}<br>${'_'.repeat(38)}`}</p>
         ${letterReplyHtml}
       </div>
     </div>
@@ -1154,7 +1168,26 @@ function renderProgressNav(): string {
   </nav>`;
 }
 
+/** 키보드로 조작 중인 요소를 다시 그린 화면에서 찾기 위한 선택자. 마우스·터치 조작이면 빈 문자열. */
+function keyboardFocusSelector(): string {
+  const el = document.activeElement;
+  if (!el || el === app || !app.contains(el) || !el.matches(':focus-visible')) return '';
+  if (el.id) return `#${CSS.escape(el.id)}`;
+  const data = el.getAttributeNames().filter(name => name.startsWith('data-'));
+  if (data.length > 0) return el.localName + data.map(name => `[${name}="${CSS.escape(el.getAttribute(name) ?? '')}"]`).join('');
+  const poll = el.closest<HTMLElement>('[data-poll-details]')?.dataset.pollDetails;
+  return poll && el.localName === 'summary' ? `[data-poll-details="${poll}"] > summary` : '';
+}
+
+/** 다시 그린 뒤 키보드 위치 복원. 버튼이 사라졌거나 비활성이면 가까운 버튼, 없으면 단계 제목으로 보낸다. */
+function restoreKeyboardFocus(selector: string) {
+  const el = app.querySelector<HTMLElement>(selector);
+  const target = el?.matches(':disabled') ? el.parentElement?.querySelector<HTMLElement>('button:enabled') : el;
+  (target ?? app.querySelector<HTMLElement>('#step h2'))?.focus({ preventScroll: Boolean(target) });
+}
+
 function render(focus = false) {
+  const focusSelector = focus ? '' : keyboardFocusSelector();
   if (phase !== 'check' && (visualModel === 'numberline' || visualModel === 'cup')) {
     visualModel = 'bar';
   }
@@ -1173,6 +1206,8 @@ function render(focus = false) {
     app.querySelector<HTMLElement>('#step h2')?.focus();
     const announce = app.querySelector('#step-announce');
     if (announce) announce.textContent = `${phaseLabels[phase]} 단계로 이동했습니다.`;
+  } else if (focusSelector) {
+    restoreKeyboardFocus(focusSelector);
   }
 }
 

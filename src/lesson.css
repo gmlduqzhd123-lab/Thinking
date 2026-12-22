@@ -52,8 +52,8 @@
   max-width: 1220px;
 }
 
-/* ─── 다크 모드 ──────────────────────────────────────────────── */
-@media (prefers-color-scheme: dark) {
+/* ─── 다크 모드 (화면 전용 — 인쇄는 항상 밝은 색) ─────────────── */
+@media screen and (prefers-color-scheme: dark) {
   :root {
     --lesson-bg: #0f1923;
     --lesson-surface: #1a2836;
@@ -97,45 +97,47 @@
 }
 
 /* ─── 수동 다크/라이트 모드 토글 ─────────────────────────────── */
-[data-theme="dark"] {
-  --lesson-bg: #0f1923;
-  --lesson-surface: #1a2836;
-  --lesson-text: #e0e6ed;
-  --lesson-text-muted: #8da1b5;
-  --lesson-accent-blue: #2b7cc9;
-  --lesson-accent-blue-hover: #3a94e0;
-  --lesson-accent-gold: #f0b429;
-  --lesson-accent-gold-dark: #d49a20;
-  --lesson-border: #2d3d52;
-  --lesson-notice-bg: #2a2318;
-  --lesson-notice-border: #8b6f2e;
-  --lesson-btn-bg: #2666a3;
-  --lesson-btn-disabled: #4a5568;
-  --lesson-input-border: #5a7a97;
-  --lesson-fieldset-border: #3d5269;
-  --lesson-answer-bg: #1a2d3f;
-  --lesson-answer-border: #3d7ab5;
-  --lesson-error: #ef5350;
-  --lesson-step-border: #2d3d52;
-  --lesson-step-text: #8da1b5;
-  --lesson-step-done-bg: #2666a3;
-  --lesson-step-current-border: #f0b429;
-  --lesson-step-current-bg: #2a2318;
-  --lesson-ai-border: #9060b0;
-  --lesson-ai-bg: #1e1a25;
-  --lesson-ai-result-border: #9060b0;
-  --lesson-focus-ring: #f0b429;
-  --lesson-chart-bg: #1a2836;
-  --lesson-chart-border: #2d3d52;
-  --lesson-track-bg: #2d3d52;
-  --lesson-bar-bg: #243447;
-  --lesson-bar-stroke: #8bb8e8;
-  --lesson-bar-fill: #f0b429;
-  --lesson-correct-fill: #3488ce;
-  --lesson-correct-fill-end: #5aa7e8;
-  --lesson-secondary-bg: #25384c;
-  --lesson-secondary-text: #d6e4f2;
-  --lesson-secondary-hover: #304760;
+@media screen {
+  [data-theme="dark"] {
+    --lesson-bg: #0f1923;
+    --lesson-surface: #1a2836;
+    --lesson-text: #e0e6ed;
+    --lesson-text-muted: #8da1b5;
+    --lesson-accent-blue: #2b7cc9;
+    --lesson-accent-blue-hover: #3a94e0;
+    --lesson-accent-gold: #f0b429;
+    --lesson-accent-gold-dark: #d49a20;
+    --lesson-border: #2d3d52;
+    --lesson-notice-bg: #2a2318;
+    --lesson-notice-border: #8b6f2e;
+    --lesson-btn-bg: #2666a3;
+    --lesson-btn-disabled: #4a5568;
+    --lesson-input-border: #5a7a97;
+    --lesson-fieldset-border: #3d5269;
+    --lesson-answer-bg: #1a2d3f;
+    --lesson-answer-border: #3d7ab5;
+    --lesson-error: #ef5350;
+    --lesson-step-border: #2d3d52;
+    --lesson-step-text: #8da1b5;
+    --lesson-step-done-bg: #2666a3;
+    --lesson-step-current-border: #f0b429;
+    --lesson-step-current-bg: #2a2318;
+    --lesson-ai-border: #9060b0;
+    --lesson-ai-bg: #1e1a25;
+    --lesson-ai-result-border: #9060b0;
+    --lesson-focus-ring: #f0b429;
+    --lesson-chart-bg: #1a2836;
+    --lesson-chart-border: #2d3d52;
+    --lesson-track-bg: #2d3d52;
+    --lesson-bar-bg: #243447;
+    --lesson-bar-stroke: #8bb8e8;
+    --lesson-bar-fill: #f0b429;
+    --lesson-correct-fill: #3488ce;
+    --lesson-correct-fill-end: #5aa7e8;
+    --lesson-secondary-bg: #25384c;
+    --lesson-secondary-text: #d6e4f2;
+    --lesson-secondary-hover: #304760;
+  }
 }
 
 [data-theme="light"] {
@@ -1729,6 +1731,14 @@ button[data-reason][aria-pressed="true"] {
   height: 26px;
 }
 
+/* 기기에서 '동작 줄이기'를 켠 사용자에게는 움직임 없이 보여 준다. */
+@media (prefers-reduced-motion: reduce) {
+  .confetti-burst { animation: none; }
+  *, *::before, *::after { transition: none !important; }
+}
+
+.print-only { display: none; }
+
 .next-btn-ready {
   box-shadow: 0 0 0 3px var(--lesson-focus-ring), 0 4px 12px rgba(21, 58, 105, 0.22);
 }
@@ -1771,10 +1781,20 @@ button[data-reason][aria-pressed="true"] {
 }
 
 @media print {
-  body { color: #000; background: #fff; font-size: 12pt; }
-  header { background: #333; padding: 8px 14px; margin-bottom: 6px; }
-  button, .buttons, .actions, .timer, nav, .unit-card-bar, .confetti-burst, .teacher-dock-zone, .teacher-talk-banner, .exp-tab-bar, .rule-word-cards, .letter-choice-list, .bridge-choice-row, .confidence-btns, .spoiler-hint-row, .visual-toolbar, .flag-controls, .fill-whole-controls, .train-pick-row, .mystery-pick-row, #lesson-ai-panel, #error:empty { display: none !important; }
-  section, .step-card, .solo-report-card, .notebook-summary-card, .friend-letter-card, .bridge-mission-card, .stamp-tour-board, .print-certificate-box { page-break-inside: avoid; margin: 6px 0 !important; padding: 8px 10px !important; }
+  /* 화면의 큰글씨 설정과 관계없이 A4 한 장에 맞는 크기로 고정 */
+  :root, :root[data-scale="large"] { font-size: 86%; background: #fff; }
+  body { color: #000; background: #fff; font-size: 1rem; }
+  main, :root[data-scale="large"] main { max-width: none; padding: 0; }
+  header { color: #000; background: none; padding: 0 4px; margin-bottom: 4px; }
+  header h1, header .eyebrow { color: #000; }
+  #step { border: 0; padding: 0 !important; page-break-inside: auto; }
+  button, .buttons, .actions, .timer, nav, .unit-card-bar, .confetti-burst, .teacher-dock-zone, .teacher-talk-banner, .exp-tab-bar, .rule-word-cards, .letter-choice-list, .bridge-choice-row, .confidence-btns, .spoiler-hint-row, .visual-toolbar, .flag-controls, .fill-whole-controls, .train-pick-row, .mystery-pick-row, #lesson-ai-panel, #error:empty, footer { display: none !important; }
+  .solo-report-card, .notebook-summary-card, .friend-letter-card, .bridge-mission-card, .stamp-tour-board, .print-certificate-box { page-break-inside: avoid; margin: 6px 0 !important; padding: 8px 10px !important; }
+  .print-only { display: block; }
+  .step-card h2, .step-card h3, .step-card p { margin-block: 4px; }
+  .answer, .comparison, .stamp-item { padding: 4px 8px; }
+  .stamp-grid { grid-template-columns: 1fr; gap: 4px; }
+  .letter-print-line { margin: 6px 0; line-height: 2; overflow-wrap: anywhere; }
   .notice { border: 1px solid #999; }
   .answer, .memory, .comparison {
     border-left: 3px solid #666;
