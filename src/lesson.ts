@@ -895,7 +895,7 @@ function renderExplorePhase(): string {
       <section class="experiment-box reallife-box" aria-label="생활 속 숨은 단위분수 찾기">
         <h3>🕒 실험 7 · 시계(60분)·판초콜릿(12칸) 분수</h3>
         <button type="button" data-action="toggle-reallife" class="secondary-btn" aria-pressed="${showRealLife}">${showRealLife ? '🕒 생활 속 실험 닫기' : '🕒 1시간의 1/2(30분)과 1/4(15분), 12칸 초콜릿 보기'}</button>
-        ${showRealLife ? `<div class="reallife-content" role="region" aria-label="시계판과 12칸 초콜릿 단위분수 비교"><div class="reallife-grid"><div class="reallife-item"><strong>⏰ 1시간(60분) 시계판</strong><div class="reallife-svg-wrap"><svg viewBox="0 0 220 90" role="img" aria-label="1시간의 1/2(30분 반원)과 1/4(15분 부채꼴) 비교 시계판"><circle cx="55" cy="45" r="34" fill="#fff" stroke="#153a69" stroke-width="2.5"/><path d="M 55 45 L 55 11 A 34 34 0 0 1 55 79 Z" fill="#ffca62"/><circle cx="55" cy="45" r="34" fill="none" stroke="#153a69" stroke-width="2.5"/><text x="55" y="88" text-anchor="middle" font-size="11" font-weight="700" fill="var(--lesson-bar-stroke, #153a69)">1/2시간 = 30분</text><circle cx="165" cy="45" r="34" fill="#fff" stroke="#153a69" stroke-width="2.5"/><path d="M 165 45 L 165 11 A 34 34 0 0 1 199 45 Z" fill="#7cc6fe"/><circle cx="165" cy="45" r="34" fill="none" stroke="#153a69" stroke-width="2.5"/><text x="165" y="88" text-anchor="middle" font-size="11" font-weight="700" fill="var(--lesson-bar-stroke, #153a69)">1/4시간 = 15분</text></svg></div><p><strong>1/2시간(30분) &gt; 1/4시간(15분)</strong></p></div><div class="reallife-item"><strong>🍫 12칸 판초콜릿</strong><div class="reallife-svg-wrap"><svg viewBox="0 0 220 90" role="img" aria-label="12칸 판초콜릿의 1/3(4칸)과 1/4(3칸) 비교"><rect x="10" y="14" width="90" height="52" rx="4" fill="#fff" stroke="#5c3317" stroke-width="2"/><rect x="10" y="14" width="30" height="52" rx="3" fill="#e08e2b"/><line x1="40" y1="14" x2="40" y2="66" stroke="#5c3317" stroke-width="2"/><line x1="70" y1="14" x2="70" y2="66" stroke="#5c3317" stroke-width="2"/><text x="55" y="84" text-anchor="middle" font-size="11" font-weight="700" fill="var(--lesson-bar-stroke, #153a69)">12칸의 1/3 = 4칸</text><rect x="120" y="14" width="90" height="52" rx="4" fill="#fff" stroke="#5c3317" stroke-width="2"/><rect x="120" y="14" width="22.5" height="52" rx="3" fill="#7cc6fe"/><line x1="142.5" y1="14" x2="142.5" y2="66" stroke="#5c3317" stroke-width="2"/><line x1="165" y1="14" x2="165" y2="66" stroke="#5c3317" stroke-width="2"/><line x1="187.5" y1="14" x2="187.5" y2="66" stroke="#5c3317" stroke-width="2"/><text x="165" y="84" text-anchor="middle" font-size="11" font-weight="700" fill="var(--lesson-bar-stroke, #153a69)">12칸의 1/4 = 3칸</text></svg></div><p><strong>1/3(4칸) &gt; 1/4(3칸)</strong></p></div></div></div>` : ''}
+        ${showRealLife ? `<div class="reallife-content" role="region" aria-label="시계판과 12칸 초콜릿 단위분수 비교"><div class="reallife-grid"><div class="reallife-item"><strong>⏰ 1시간(60분) 시계판</strong><div class="reallife-svg-wrap"><svg viewBox="0 0 220 82" role="img" aria-label="1시간의 1/2(30분 반원)과 1/4(15분 부채꼴) 비교 시계판"><circle cx="55" cy="45" r="34" fill="#fff" stroke="#153a69" stroke-width="2.5"/><path d="M 55 45 L 55 11 A 34 34 0 0 1 55 79 Z" fill="#ffca62"/><circle cx="55" cy="45" r="34" fill="none" stroke="#153a69" stroke-width="2.5"/><circle cx="165" cy="45" r="34" fill="#fff" stroke="#153a69" stroke-width="2.5"/><path d="M 165 45 L 165 11 A 34 34 0 0 1 199 45 Z" fill="#7cc6fe"/><circle cx="165" cy="45" r="34" fill="none" stroke="#153a69" stroke-width="2.5"/></svg></div><div class="reallife-notes"><span>1/2시간 = 30분</span><span>1/4시간 = 15분</span></div><p><strong>1/2시간(30분) &gt; 1/4시간(15분)</strong></p></div><div class="reallife-item"><strong>🍫 12칸 판초콜릿</strong><div class="reallife-svg-wrap"><svg viewBox="0 8 220 64" role="img" aria-label="12칸 판초콜릿의 1/3(4칸)과 1/4(3칸) 비교"><rect x="10" y="14" width="90" height="52" rx="4" fill="#fff" stroke="#5c3317" stroke-width="2"/><rect x="10" y="14" width="30" height="52" rx="3" fill="#e08e2b"/><line x1="40" y1="14" x2="40" y2="66" stroke="#5c3317" stroke-width="2"/><line x1="70" y1="14" x2="70" y2="66" stroke="#5c3317" stroke-width="2"/><rect x="120" y="14" width="90" height="52" rx="4" fill="#fff" stroke="#5c3317" stroke-width="2"/><rect x="120" y="14" width="22.5" height="52" rx="3" fill="#7cc6fe"/><line x1="142.5" y1="14" x2="142.5" y2="66" stroke="#5c3317" stroke-width="2"/><line x1="165" y1="14" x2="165" y2="66" stroke="#5c3317" stroke-width="2"/><line x1="187.5" y1="14" x2="187.5" y2="66" stroke="#5c3317" stroke-width="2"/></svg></div><div class="reallife-notes"><span>12칸의 1/3 = 4칸</span><span>12칸의 1/4 = 3칸</span></div><p><strong>1/3(4칸) &gt; 1/4(3칸)</strong></p></div></div></div>` : ''}
       </section>
     </div>` : ''}
     ${renderTeacherTools('explore')}
@@ -1208,6 +1208,47 @@ function restoreKeyboardFocus(selector: string) {
   const target = el?.matches(':disabled') ? el.parentElement?.querySelector<HTMLElement>('button:enabled') : el;
   (target ?? app.querySelector<HTMLElement>('#step h2'))?.focus({ preventScroll: Boolean(target) });
 }
+
+// 인원(3/25명)과 글자 수(0/200자)는 분수가 아니므로 뺀다
+const FRACTION = '\\d+/(?:\\d+|□)(?![\\d자명])';
+const readFractions = (text: string): string => text.replace(new RegExp(FRACTION, 'g'), f => {
+  const [top, bottom] = f.split('/');
+  return `${bottom === '□' ? '네모' : bottom}분의 ${top}`;
+});
+
+/** 화면의 1/3을 교과서처럼 위아래로 쌓고, 화면 읽기 프로그램에는 "3분의 1"로 알린다. */
+function stackFractions() {
+  app.querySelectorAll('[aria-label*="/"]').forEach(el => el.setAttribute('aria-label', readFractions(el.getAttribute('aria-label')!)));
+  const walker = document.createTreeWalker(app, NodeFilter.SHOW_TEXT);
+  const found: Text[] = [];
+  while (walker.nextNode()) {
+    const node = walker.currentNode as Text;
+    if (/\d\/[\d□]/.test(node.data) && !node.parentElement!.closest('svg, textarea')) found.push(node);
+  }
+  for (const node of found) {
+    const parts = node.data.split(new RegExp(`(${FRACTION})`)).map((part, i) => {
+      if (i % 2 === 0) return part;
+      const el = document.createElement('span');
+      el.className = 'frac';
+      el.setAttribute('role', 'img');
+      el.setAttribute('aria-label', readFractions(part));
+      const [top, bottom] = part.split('/');
+      el.innerHTML = `<span>${top}</span><i>/</i><span>${bottom}</span>`;
+      return el;
+    });
+    if (parts.length === 1) continue;
+    // 가로로 늘어놓는 칸에서는 글과 분수가 따로 떨어지지 않게 한 덩어리로 묶는다
+    if (getComputedStyle(node.parentElement!).display.includes('flex')) {
+      const line = document.createElement('span');
+      line.append(...parts);
+      node.replaceWith(line);
+    } else {
+      node.replaceWith(...parts);
+    }
+  }
+}
+// 화면이 어떤 길로 바뀌어도 그려지기 전에 한곳에서 처리한다
+new MutationObserver(stackFractions).observe(app, { childList: true, subtree: true, characterData: true });
 
 function render(focus = false) {
   const focusSelector = focus ? '' : keyboardFocusSelector();
@@ -1701,7 +1742,7 @@ app.addEventListener('click', async event => {
     playSound('click');
     try {
       const [fA, fB] = activeDenominators().first;
-      const plain = storyLeadForCurrent(fA, fB).replace(/<[^>]+>/g, '');
+      const plain = readFractions(storyLeadForCurrent(fA, fB).replace(/<[^>]+>/g, ''));
       if ('speechSynthesis' in window && typeof SpeechSynthesisUtterance !== 'undefined') {
         window.speechSynthesis.cancel();
         const u = new SpeechSynthesisUtterance(plain);
