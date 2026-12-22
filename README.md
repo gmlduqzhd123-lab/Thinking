@@ -1,6 +1,6 @@
 # 생각의 갈림길 AI — 초등 수학 AI 수업 도구
 
-> **🌐 라이브 수업 페이지**: [https://gmlduqzhd123-lab.github.io/Thinking/](https://gmlduqzhd123-lab.github.io/Thinking/)
+> **🌐 라이브 수업 페이지**: [https://gmlduqzhd123-lab.github.io/Thinking/](https://gmlduqzhd123-lab.github.io/Thinking/) (정식 버전 v1.0.0)
 
 **생각의 갈림길 AI**는 초등학교 수학 수업에서 학생들의 개념 혼동(misconception)을 비교·분석하는 교사 지원 도구입니다. 단위분수 크기 비교(`M01: 1/3 vs 1/5`, `M02: 1/4 vs 1/7`, `M03: 1/2 vs 1/6`) 단원에서 학생들이 흔히 보이는 오개념 패턴을 로컬 AI(문장 임베딩)로 매칭하여 탐구 카드를 추천합니다.
 
@@ -138,4 +138,4 @@ Thinking/
 - [교사 안내서](docs/TEACHER_GUIDE.md)
 - [기여 가이드](docs/CONTRIBUTING.md)
 - [변경 이력](CHANGELOG.md)
-- [개발 상태](docs/STATUS.md)
+- [배포 및 기능 현황](docs/STATUS.md)
