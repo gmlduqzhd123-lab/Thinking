@@ -128,6 +128,7 @@ let showTrapExperiment = false;
 let showRealLife = false;
 let exploreTab: 'all' | 'core' | 'concept' | 'life' = 'core';
 let gamesOpen = false;
+let moreOpen = false;
 let teacherToolsOpen = false;
 let fairCutAligned = false;
 let pinnedFlags: number[] = [2, 4];
@@ -290,6 +291,7 @@ function resetSession(keepUnit = false, keepStamps = false, keepCustomPair = fal
   showRealLife = false;
   exploreTab = 'core';
   gamesOpen = false;
+  moreOpen = false;
   fairCutAligned = false;
   pinnedFlags = [2, 4];
   exploreDenominator = activeDenominators().first[1];
@@ -1012,7 +1014,7 @@ function isPollAnswered(poll: Poll): boolean {
   return myChoices[poll] !== null || hasPollInput(pollData[poll]);
 }
 
-/** 4단계: 성장 카드 + 2열 규칙/편지 + 2열 브릿지/스탬프 + 하단 교사 독. */
+/** 4단계: 성장 카드 + 규칙 + 스탬프 한 줄 + 접어 둔 편지·다음 차시 + 하단 교사 독. */
 function renderResultPhase(): string {
   const stampEarned = isPollAnswered('again') && isPollAnswered('transfer');
   if (stampEarned) clearedUnits.add(selectedUnitId);
@@ -1078,8 +1080,8 @@ function renderResultPhase(): string {
   const otherUnits = [...allUnits.slice(currentIdx + 1), ...allUnits.slice(0, currentIdx)];
   const nextUncleared = otherUnits.find(u => !clearedUnits.has(u.id)) ?? otherUnits[0];
   const stampsHtml = allUnits.map(u => {
-    const done = clearedUnits.has(u.id);
-    return `<div class="stamp-item ${done ? 'stamp-done' : ''}"><span class="stamp-icon">${done ? '🎖️ 클리어!' : u.id === selectedUnitId ? '✏️ 도전 중' : '🔒 미도전'}</span><strong>${u.title}</strong></div>`;
+    const title = u.title.split('·')[0].trim();
+    return clearedUnits.has(u.id) ? `<strong class="stamp-item">${title} ✅</strong>` : `<span class="stamp-item">${title}</span>`;
   }).join('');
 
   return `<div class="step-card">
@@ -1098,17 +1100,20 @@ function renderResultPhase(): string {
       ${classSummaryHtml}
       ${renderBeforeAfterPollComparison()}
     </div>
-    <div class="result-grid-2col">
-      <div class="notebook-summary-card" role="region" aria-label="오늘 내가 발견한 규칙">
-        <h3>🧩 오늘의 단위분수 규칙 완성하기</h3>
-        <div class="notebook-line"><p>"같은 전체를 똑같이 더 많이 나눌수록(분모가 커질수록), 한 조각의 크기는 <strong class="notebook-blank">[ ${blankText} ]</strong>"</p></div>
-        <div class="rule-word-cards" role="group" aria-label="빈칸에 들어갈 알맞은 말 고르기">
-          <button type="button" data-rule-choice="bigger" class="secondary-btn rule-card-btn ${ruleChoice === 'bigger' ? 'rule-card-wrong' : ''}" aria-pressed="${ruleChoice === 'bigger'}">📈 커집니다</button>
-          <button type="button" data-rule-choice="smaller" data-action="toggle-notebook-blank" class="secondary-btn rule-card-btn ${notebookBlankRevealed ? 'solo-choice-selected' : ''}" aria-pressed="${notebookBlankRevealed}">📉 작아집니다</button>
-          <button type="button" data-rule-choice="same" class="secondary-btn rule-card-btn ${ruleChoice === 'same' ? 'rule-card-wrong' : ''}" aria-pressed="${ruleChoice === 'same'}">🟰 같습니다</button>
-        </div>
-        ${ruleFeedbackHtml}
+    <div class="notebook-summary-card" role="region" aria-label="오늘 내가 발견한 규칙">
+      <h3>🧩 오늘의 단위분수 규칙 완성하기</h3>
+      <div class="notebook-line"><p>"같은 전체를 똑같이 더 많이 나눌수록(분모가 커질수록), 한 조각의 크기는 <strong class="notebook-blank">[ ${blankText} ]</strong>"</p></div>
+      <div class="rule-word-cards" role="group" aria-label="빈칸에 들어갈 알맞은 말 고르기">
+        <button type="button" data-rule-choice="bigger" class="secondary-btn rule-card-btn ${ruleChoice === 'bigger' ? 'rule-card-wrong' : ''}" aria-pressed="${ruleChoice === 'bigger'}">📈 커집니다</button>
+        <button type="button" data-rule-choice="smaller" data-action="toggle-notebook-blank" class="secondary-btn rule-card-btn ${notebookBlankRevealed ? 'solo-choice-selected' : ''}" aria-pressed="${notebookBlankRevealed}">📉 작아집니다</button>
+        <button type="button" data-rule-choice="same" class="secondary-btn rule-card-btn ${ruleChoice === 'same' ? 'rule-card-wrong' : ''}" aria-pressed="${ruleChoice === 'same'}">🟰 같습니다</button>
       </div>
+      ${ruleFeedbackHtml}
+    </div>
+    <div class="stamp-tour-board" role="region" aria-label="분수 탐구 스탬프"><h3>🎖️ 스탬프 ${clearedUnits.size} / ${allUnits.length}</h3>${stampsHtml}</div>
+    <div class="fold-box more-box">
+      <details data-fold="more" ${moreOpen ? 'open' : ''}><summary data-fold-title="more">✨ 더 해 보기 · 편지 쓰기, 다음 시간</summary></details>
+      <div class="result-grid-2col">
       <div class="friend-letter-card" role="region" aria-label="고민하던 친구에게 보내는 설명 편지">
         <h3>💌 ${story.friend}에게 설명 편지 보내기</h3>
         <div class="letter-choice-list" role="group" aria-label="친구에게 보낼 설명 고르기">
@@ -1118,8 +1123,6 @@ function renderResultPhase(): string {
         <p class="print-only letter-print-line">${friendLetterChoice === 'correct' ? '💌 "같은 전체를 더 많이 나눌수록 한 조각의 크기는 작아지기 때문이야!"' : `${story.friend}에게: ${'_'.repeat(30)}<br>${'_'.repeat(38)}`}</p>
         ${letterReplyHtml}
       </div>
-    </div>
-    <div class="result-grid-2col">
       <div class="bridge-mission-card" role="region" aria-label="다음 개념 연결 분모가 같은 진분수 비교">
         <h3>🚀 다음 차시 브릿지 · <strong>2/5 vs 3/5</strong></h3>
         <figure class="bridge-figure"><svg viewBox="0 0 600 84" role="img" aria-label="5등분 중 2조각을 칠한 2/5 막대와 3조각을 칠한 3/5 막대 비교"><rect x="0" y="8" width="600" height="28" rx="4" fill="var(--lesson-bar-bg, #fff)" stroke="var(--lesson-bar-stroke, #153a69)" stroke-width="2"/><rect x="0" y="8" width="240" height="28" rx="4" fill="#ffca62"/><line x1="120" y1="8" x2="120" y2="36" stroke="var(--lesson-bar-stroke, #153a69)" stroke-width="2"/><line x1="240" y1="8" x2="240" y2="36" stroke="var(--lesson-bar-stroke, #153a69)" stroke-width="2"/><line x1="360" y1="8" x2="360" y2="36" stroke="var(--lesson-bar-stroke, #153a69)" stroke-width="2"/><line x1="480" y1="8" x2="480" y2="36" stroke="var(--lesson-bar-stroke, #153a69)" stroke-width="2"/><rect x="0" y="46" width="600" height="28" rx="4" fill="var(--lesson-bar-bg, #fff)" stroke="var(--lesson-bar-stroke, #153a69)" stroke-width="2"/><rect x="0" y="46" width="360" height="28" rx="4" fill="#7cc6fe"/><line x1="120" y1="46" x2="120" y2="74" stroke="var(--lesson-bar-stroke, #153a69)" stroke-width="2"/><line x1="240" y1="46" x2="240" y2="74" stroke="var(--lesson-bar-stroke, #153a69)" stroke-width="2"/><line x1="360" y1="46" x2="360" y2="74" stroke="var(--lesson-bar-stroke, #153a69)" stroke-width="2"/><line x1="480" y1="46" x2="480" y2="74" stroke="var(--lesson-bar-stroke, #153a69)" stroke-width="2"/></svg><figcaption class="bar-note">위: 2/5 (1/5이 2개) · 아래: 3/5 (1/5이 3개)</figcaption></figure>
@@ -1129,12 +1132,9 @@ function renderResultPhase(): string {
         </div>
         <p id="bridge-status" class="answer" role="status">${bridgeStatusHtml}</p>
       </div>
-      <div class="stamp-tour-board" role="region" aria-label="분수 탐구 3대 주제 스탬프 투어">
-        <h3>🎖️ 분수 탐구 스탬프 투어 (${clearedUnits.size} / ${allUnits.length} 클리어!)</h3>
-        <div class="stamp-grid">${stampsHtml}</div>
       </div>
     </div>
-    <div class="print-certificate-box" role="region" aria-label="단위분수 탐구 박사 인증서 서명란">
+    <div class="print-certificate-box print-only" role="region" aria-label="단위분수 탐구 박사 인증서 서명란">
       <p class="cert-title">🎓 단위분수 탐구 박사 인증서 · 배움 공책 붙임용</p>
       <p class="cert-sign-line">학번·이름: ____________________ &nbsp;|&nbsp; 오늘 나의 한 줄 소감: ________________________________________</p>
     </div>
@@ -1271,6 +1271,7 @@ function updateClassPollStatusesDOM() {
 function rememberFold(details: HTMLElement, open: boolean) {
   const { fold, pollDetails } = details.dataset;
   if (fold === 'tools') teacherToolsOpen = open;
+  else if (fold === 'more') moreOpen = open;
   else if (fold) gamesOpen = open;
   else if (pollDetails) classPollOpen[pollDetails as Poll] = open;
 }
