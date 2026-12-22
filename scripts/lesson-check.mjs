@@ -73,7 +73,10 @@ try {
   assert.deepEqual(errors, []);
   assert.ok(requests.every(request => request.method === 'GET' && new URL(request.url).origin === new URL(base).origin && !request.body));
   assert.equal(await page.evaluate(() => localStorage.length + sessionStorage.length), 0);
-  assert.equal(await page.evaluate(async () => (await caches.keys()).length), 0);
+  // 게시 주소(/Thinking/)에는 오프라인용 캐시가 있으므로 thinking- 이름만, 그 밖에서는 비어 있어야 한다 (CLAUDE.md 4번).
+  const cacheNames = await page.evaluate(() => caches.keys());
+  const published = new URL(base).pathname.startsWith('/Thinking/');
+  assert.deepEqual(published ? cacheNames.filter(name => !name.startsWith('thinking-')) : cacheNames, []);
   assert.equal(await page.evaluate(async () => (await indexedDB.databases()).length), 0);
   console.log(JSON.stringify({ lesson: '4-step streamlined flow', privacy: 'memory-only', browserErrors: errors.length }));
 } finally {

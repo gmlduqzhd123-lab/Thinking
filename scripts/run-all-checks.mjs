@@ -64,7 +64,7 @@ function checkSharedOriginAndProductionCopy() {
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
       const full = join(dir, entry.name);
       if (entry.isDirectory()) out.push(...collectFiles(full));
-      else if (entry.name.endsWith('.ts')) out.push(full);
+      else if (/\.(ts|js)$/.test(entry.name)) out.push(full);
     }
     return out;
   };
@@ -79,6 +79,10 @@ function checkSharedOriginAndProductionCopy() {
       if (rule.regex.test(content)) {
         throw new Error(`${file}: ${rule.desc}`);
       }
+    }
+    // 캐시를 지우는 코드는 같은 줄에서 thinking- 이름만 골라야 한다.
+    if (content.split('\n').some(line => line.includes('caches.delete') && !line.includes(".filter(k => k.startsWith('thinking-')"))) {
+      throw new Error(`${file}: 캐시 삭제는 thinking- 이름만 골라서 해야 합니다.`);
     }
   }
 
@@ -140,6 +144,7 @@ runStep('단위 테스트 (node --test)', 'node', [
   'tests/lesson-core.test.mjs',
   'tests/lesson-share.test.mjs',
   'tests/privacy.test.mjs',
+  'tests/settings.test.mjs',
   'tests/unit-registry.test.mjs',
 ]);
 
@@ -160,6 +165,7 @@ try {
   runStep('수업 기본 흐름 E2E (lesson-check)', 'node', ['scripts/lesson-check.mjs'], { TEST_URL: BASE_URL });
   runStep('4단계 단순화 및 핵심 기능 E2E (e2e-features)', 'node', ['scripts/e2e-features.mjs'], { BASE_URL });
   runStep('모바일·태블릿 5종 뷰포트 호환성 E2E (mobile-check)', 'node', ['scripts/mobile-check.mjs'], { TEST_URL: BASE_URL.replace(/\/$/, '') });
+  runStep('오프라인 열기 및 다른 앱 자료 보호 E2E (offline-check)', 'node', ['scripts/offline-check.mjs']);
   if (WITH_AI) {
     runStep('수업 로컬 AI E2E (lesson-ai-check)', 'node', ['scripts/lesson-ai-check.mjs'], { TEST_URL: BASE_URL });
     runStep('M0 브라우저 기술 검증 E2E (browser-check)', 'node', ['scripts/browser-check.mjs'], { TEST_URL: BASE_URL });
