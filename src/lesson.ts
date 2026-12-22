@@ -339,26 +339,29 @@ function snackColors(): { fill: string; bg: string; stroke: string } {
   return { fill: '#ff8da1', bg: 'var(--lesson-bar-bg, #fff5f7)', stroke: 'var(--lesson-bar-stroke, #153a69)' };
 }
 
-function bar(denominator: number, undividedPreview = false): string {
+function bar(denominator: number, undividedPreview = false, previewLocked = false): string {
   return barFractionSvg(denominator, undividedPreview, {
     unitId: selectedUnitId,
     snackName: snackName(),
     colors: snackColors(),
     patternMode,
     visualModel,
+    previewLocked,
   });
 }
 
-function renderSimpleVisualPair(dA: number, dB: number, allowExtraModels = false, undividedPreview = false): string {
-  const extraBtns = allowExtraModels
-    ? `<button type="button" data-action="toggle-numberline" class="secondary-btn visual-btn" aria-pressed="${visualModel === 'numberline'}">📐 수직선</button>
-       <button type="button" data-action="toggle-cup" class="secondary-btn visual-btn" aria-pressed="${visualModel === 'cup'}">🥤 주스 컵</button>`
-    : '';
+/** 응용 문제 그림. 조각 길이가 곧 정답이므로, 답을 고르기 전에는 자르지 않은 모형만 보여 준다. */
+function renderTransferVisual(dA: number, dB: number): string {
+  if (!myChoices.transfer) {
+    return `<p class="visual-toolbar transfer-note">🤔 먼저 답을 고르면 조각 그림이 나와요!</p>
+    <div class="bar-pair">${bar(dA, true, true)}${bar(dB, true, true)}</div>`;
+  }
   return `<div class="visual-toolbar" role="group" aria-label="분수 모양 바꾸기">
       <button type="button" data-action="toggle-model" class="secondary-btn visual-btn" aria-pressed="${visualModel === 'circle'}">${visualModel === 'circle' ? '📏 막대 모양' : '🍕 원형 모양'}</button>
-      ${extraBtns}
+      <button type="button" data-action="toggle-numberline" class="secondary-btn visual-btn" aria-pressed="${visualModel === 'numberline'}">📐 수직선</button>
+      <button type="button" data-action="toggle-cup" class="secondary-btn visual-btn" aria-pressed="${visualModel === 'cup'}">🥤 주스 컵</button>
     </div>
-    <div class="bar-pair">${bar(dA, undividedPreview)}${bar(dB, undividedPreview)}</div>`;
+    <div class="bar-pair">${bar(dA)}${bar(dB)}</div>`;
 }
 
 // ─── 선택지 및 피드백 렌더링 (#4 항상 A만 정답인 구조 개선 포함) ────
@@ -386,8 +389,8 @@ function choiceLabel(choice: Choice | null, dA: number, dB: number, poll: Poll =
 function renderChoiceButtons(poll: Poll, dA: number, dB: number): string {
   const selected = myChoices[poll];
   const [leftD, rightD] = isTransferReversed(poll) ? [dB, dA] : [dA, dB];
-  // 1단계 처음 생각에서는 미니 막대 길이가 곧 정답이므로, 교사가 눈금 힌트를 켰을 때만 보여 준다.
-  const showIcons = poll !== 'first' || spoilerPreview;
+  // 미니 막대 길이가 곧 정답이므로, 1단계는 눈금 힌트를 켰을 때만, 3단계는 답을 고른 뒤에만 보여 준다.
+  const showIcons = poll === 'first' ? spoilerPreview : Boolean(selected);
   const icons = showIcons ? [miniFracSvg(leftD), miniFracSvg(rightD), '', ''] : ['', '', '', ''];
   const labels = [
     `A. 1/${leftD}이 더 크다`,
@@ -971,7 +974,7 @@ function renderCheckPhase(): string {
       </section>
       <section class="check-subcard" aria-label="한 걸음 더 새로운 응용 문제">
         <h3>2) 응용 문제 도전 (<strong>1/${transferB}</strong> vs <strong>1/${transferA}</strong>)</h3>
-        ${renderSimpleVisualPair(transferB, transferA, true)}
+        ${renderTransferVisual(transferB, transferA)}
         ${renderChoiceButtons('transfer', transferA, transferB)}
         ${renderInstantFeedback('transfer', transferA, transferB)}
       </section>

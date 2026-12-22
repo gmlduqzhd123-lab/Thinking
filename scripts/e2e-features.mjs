@@ -264,12 +264,26 @@ async function testLessonFeatures(browser) {
   const baChartVisible = await page.locator('#poll-before-after-chart').isVisible();
   log('고도화 #9: 교사용 실험 전(1단계) vs 실험 후(3단계) 학급 생각 변화 비교 차트 표시', baChartVisible);
 
-  // 응용 문제에서 수직선·주스컵 모형 전환 및 선택 확인 (B: 1/4 조각이 더 크다가 정답)
+  // 응용 문제는 답을 고르기 전까지 조각 크기를 보여 주지 않고, 고른 뒤 모형을 바꿔 볼 수 있다 (B: 1/4 조각이 더 크다가 정답)
+  const transferBox = page.locator('[aria-label="한 걸음 더 새로운 응용 문제"]');
+  const transferView = async () => ({
+    cut: await transferBox.locator('svg[aria-label*="등분하고"]').count(),
+    whole: await transferBox.locator('svg[aria-label*="아직 자르지 않은"]').count(),
+    icons: await transferBox.locator('.solo-choice-btn svg').count(),
+    tools: await transferBox.locator('.visual-btn').count(),
+  });
+  const beforePick = await transferView();
+  await transferBox.locator('.bar-pair svg').first().click();
+  const afterTap = await transferView();
+  await page.click('button[data-pick-poll="transfer"][data-pick-choice="B"]');
+  const afterPick = await transferView();
+  log('3단계 응용 문제: 고르기 전에는 조각 크기를 숨기고 고른 뒤 표시',
+    JSON.stringify(beforePick) === '{"cut":0,"whole":2,"icons":0,"tools":0}' && JSON.stringify(afterTap) === JSON.stringify(beforePick)
+    && JSON.stringify(afterPick) === '{"cut":2,"whole":0,"icons":2,"tools":3}', JSON.stringify([beforePick, afterTap, afterPick]));
   await page.click('button[data-action="toggle-numberline"]');
   log('응용 문제 수직선 모형 전환 작동', (await page.locator('.fraction-numberline').count()) === 2);
   await page.click('button[data-action="toggle-cup"]');
   log('응용 문제 주스 컵 모형 전환 작동', (await page.locator('.fraction-cup').count()) === 2);
-  await page.click('button[data-pick-poll="transfer"][data-pick-choice="B"]');
 
   await page.click('[data-fold-title="games"]');
   // 3연속 번개 미니게임 클리어 & 연속 정답 콤보 & 새 랜덤 문제 뽑기 확인
@@ -581,6 +595,39 @@ async function testClassroomLayout(browser) {
   await page.close();
 }
 
+/** 단계마다 보이는 버튼에 마우스를 올려, 글씨 명암비가 4.5보다 낮은 버튼을 모은다. */
+async function testHoverContrast(browser) {
+  const low = [];
+  let checked = 0;
+  await Promise.all(['light', 'dark'].map(async colorScheme => {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 900 }, colorScheme, bypassCSP: true }); // 전환 효과를 끄는 스타일을 넣기 위해
+    await page.goto(`${BASE}lesson.html`, { waitUntil: 'domcontentloaded' });
+    await page.addStyleTag({ content: '*{transition:none!important;animation:none!important}' });
+    for (let step = 0; step < 4; step++) {
+      await page.click(`button[data-step-index="${step}"]`);
+      const pick = page.locator('button[data-pick-choice="B"]').first();
+      if (await pick.count()) await pick.click();
+      await page.evaluate(() => document.querySelectorAll('details').forEach(d => { d.open = true; }));
+      for (const button of await page.locator('button:enabled:visible').all()) {
+        await button.hover();
+        checked++;
+        const found = await button.evaluate(el => {
+          const rgb = c => c.match(/[\d.]+/g).map(Number);
+          const light = c => rgb(c).slice(0, 3).map(v => v / 255).map(v => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+          const style = getComputedStyle(el);
+          if ((rgb(style.backgroundColor)[3] ?? 1) < 1) return null; // 머리글의 반투명 버튼은 바탕색을 따로 계산해야 해서 뺀다.
+          const [a, b] = [light(style.color), light(style.backgroundColor)].sort((x, y) => y - x);
+          const ratio = (a + 0.05) / (b + 0.05);
+          return ratio < 4.5 ? `${el.textContent.trim().slice(0, 16)}(${ratio.toFixed(1)})` : null;
+        });
+        if (found) low.push(`${colorScheme} ${step + 1}단계 ${found}`);
+      }
+    }
+    await page.close();
+  }));
+  log('명암비: 마우스를 올린 버튼의 글씨가 모두 읽힘(4.5 이상)', checked > 100 && low.length === 0, `${checked}개 확인${low.length ? `, 낮음 ${low.length}개: ${low.join(', ')}` : ''}`);
+}
+
 async function testRememberedSettings(browser) {
   const context = await browser.newContext();
   const page = await context.newPage();
@@ -667,6 +714,7 @@ try {
   await testLessonFeatures(browser);
   await testAnswerFairnessAndAccess(browser);
   await testClassroomLayout(browser);
+  await testHoverContrast(browser);
   await testRememberedSettings(browser);
   await testLessonAiPanelFeatures(browser);
 } finally {
