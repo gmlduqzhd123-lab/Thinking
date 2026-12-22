@@ -316,6 +316,7 @@ async function testLessonFeatures(browser) {
   const metacogText = await page.locator('#metacog-summary').textContent();
   log('개선 #10 & 고도화 #5: 4단계 내 생각의 성장 카드 및 확신 온도 메타인지 리포트 표시', reportVisible && journeySteps === 3 && (metacogText?.includes('완전히 확신해요') ?? false));
 
+  await page.click('[data-fold-title="more"]');
   await page.click('button[data-bridge-pick="right"]');
   const bridgeStatus = await page.locator('#bridge-status').textContent();
   log('고도화 #2: 4단계 다음 개념 연결(진분수 2/5 vs 3/5 비교 브릿지 미션) 작동', bridgeStatus?.includes('정답이에요') ?? false);
@@ -329,8 +330,12 @@ async function testLessonFeatures(browser) {
   const letterReply = await page.locator('#letter-reply').textContent();
   log('추가 개발 #7: 고민하던 친구(민수)에게 보내는 설명 편지 및 답장 작동', letterReply?.includes('민수의 답장') ?? false);
 
-  const certVisible = await page.locator('.print-certificate-box').isVisible();
-  log('추가 개발 #9: 한 장짜리 단위분수 탐구 박사 인증서 서명란 표시', certVisible);
+  const cert = page.locator('.print-certificate-box');
+  const certOnScreen = await cert.isVisible();
+  await page.emulateMedia({ media: 'print' });
+  const certOnPaper = await cert.isVisible();
+  await page.emulateMedia({ media: null });
+  log('추가 개발 #9: 단위분수 탐구 박사 인증서 서명란은 인쇄할 때만 표시', !certOnScreen && certOnPaper);
 
   const stampTitle = await page.locator('.stamp-tour-board h3').textContent();
   log('재미 개선 #9: 3대 주제 스탬프 투어 보드 획득 확인', stampTitle?.includes('1 / 3') ?? false, `"${stampTitle}"`);
@@ -425,9 +430,9 @@ async function testAnswerFairnessAndAccess(browser) {
   log('4단계 규칙 보기: 정답에만 붙은 느낌표 힌트 없음', ruleLabels.length === 3 && ruleLabels.every(t => !t.includes('!')), ruleLabels.join(' / '));
   const pagesEmpty = await printedPages(page);
   await page.emulateMedia({ media: 'print' });
-  const letterLine = await page.locator('.letter-print-line').isVisible();
+  const letterLine = await page.locator('.letter-print-line').isVisible() && await page.locator('.bridge-figure').isVisible();
   await page.emulateMedia({ media: null });
-  log('인쇄: 답하지 않은 상태 A4 1쪽·편지 쓰는 줄 표시', pagesEmpty === 1 && letterLine, `${pagesEmpty}쪽`);
+  log('인쇄: 답하지 않은 상태 A4 1쪽·접어 둔 편지 쓰는 줄과 다음 차시 그림도 표시', pagesEmpty === 1 && letterLine, `${pagesEmpty}쪽`);
   const visited = [];
   for (let u = 0; u < 3; u++) {
     await page.click('button[data-action="next-unit"]');
@@ -459,6 +464,7 @@ async function testAnswerFairnessAndAccess(browser) {
   }
   await page.click('button[data-step-index="3"]');
   await page.click('button[data-rule-choice="smaller"]');
+  await page.click('[data-fold-title="more"]');
   await page.click('button[data-letter-choice="correct"]');
   await page.click('button[data-bridge-pick="right"]');
   const pages = { full: await printedPages(page) };
@@ -656,6 +662,7 @@ async function testBarTextSize(browser) {
   await page.click('button[data-pick-poll="transfer"][data-pick-choice="B"]');
   await measure('3단계 고른 뒤');
   await page.click('button[data-step-index="3"]');
+  await page.click('[data-fold-title="more"]');
   await measure('4단계');
   log('막대 그림 글씨: 휴대폰에서도 그림 밖 16px 이상으로 표시', bars >= 12 && problems.length === 0, `${bars}개 확인${problems.length ? `, 작음: ${problems.join(', ')}` : ''}`);
   await context.close();
@@ -828,6 +835,45 @@ async function testExploreControls(browser) {
   log('2단계 실험 2: 인원 버튼과 −/＋만 막대 바로 위에 있고 비교 결과까지 한 화면에 보임', problems.length === 0, problems.join(', '));
 }
 
+// 4단계는 성장 카드·규칙·스탬프 한 줄만 펼쳐 두고, 편지와 다음 차시는 접어 두어야 한다
+async function testResultFold(browser) {
+  const cases = [[320, 720, 'large'], [390, 844, ''], [820, 1180, ''], [1920, 1080, 'board']];
+  const problems = (await Promise.all(cases.map(async ([width, height, mode]) => {
+    const context = await browser.newContext({ viewport: { width, height } });
+    const page = await context.newPage();
+    await page.goto(`${BASE}lesson.html${mode === 'large' ? '?scale=large' : ''}`, { waitUntil: 'domcontentloaded' });
+    if (mode === 'board') await page.click('#board-toggle');
+    await page.click('button[data-step-index="2"]');
+    await page.click('button[data-pick-poll="again"][data-pick-choice="A"]');
+    await page.click('button[data-pick-poll="transfer"][data-pick-choice="B"]');
+    await page.click('button[data-step-index="3"]');
+    const bad = [];
+    const shown = s => page.locator(s).isVisible();
+    if (await shown('.friend-letter-card') || await shown('.bridge-mission-card')) bad.push('처음부터 펼쳐짐');
+    if (!await shown('.notebook-summary-card') || !await shown('.stamp-tour-board')) bad.push('규칙이나 스탬프가 안 보임');
+    for (const when of ['처음', '규칙을 고른 뒤']) {
+      if (when !== '처음') await page.click('button[data-rule-choice="smaller"]');
+      const size = await page.evaluate(() => ({ long: document.documentElement.scrollHeight - innerHeight, wide: document.documentElement.scrollWidth - innerWidth }));
+      if (width >= 820 && size.long > 0) bad.push(`${when} 스크롤 ${size.long}px`);
+      if (size.wide > 0) bad.push(`${when} 가로 넘침 ${size.wide}px`);
+    }
+    // 키보드로 펼치고, 답을 골라 다시 그려도 펼친 채로 있어야 한다
+    await page.locator('[data-fold-title="more"]').focus();
+    await page.keyboard.press('Enter');
+    if (!await shown('.friend-letter-card') || !await shown('.bridge-mission-card')) bad.push('펼쳐지지 않음');
+    else {
+      await page.click('button[data-letter-choice="wrong"]');
+      if (!await shown('#letter-reply')) bad.push('답을 고르면 도로 접힘');
+      if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)) bad.push('펼친 뒤 가로 넘침');
+      await page.click('[data-fold-title="more"]');
+      if (await shown('.friend-letter-card')) bad.push('다시 접히지 않음');
+    }
+    await context.close();
+    return bad.map(b => `${width}px ${b}`);
+  }))).flat();
+  log('4단계: 편지와 다음 차시는 접어 두고, 태블릿과 수업 화면은 한 화면에 들어옴', problems.length === 0, problems.join(', '));
+}
+
 async function testRememberedSettings(browser) {
   const context = await browser.newContext();
   const page = await context.newPage();
@@ -920,6 +966,7 @@ try {
   await testThinkOrder(browser);
   await testBarsStacked(browser);
   await testExploreControls(browser);
+  await testResultFold(browser);
   await testRememberedSettings(browser);
   await testLessonAiPanelFeatures(browser);
 } finally {

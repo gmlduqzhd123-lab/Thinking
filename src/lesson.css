@@ -612,6 +612,10 @@ button[data-reason][aria-pressed="true"] {
   font-size: 1.05rem;
 }
 
+.notebook-summary-card h3 { margin: 0 0 8px; }
+.notebook-summary-card .answer { margin: 0; }
+.solo-report-card > :last-child { margin-bottom: 0; }
+
 .notebook-line {
   display: flex;
   flex-wrap: wrap;
@@ -969,12 +973,19 @@ button[data-reason][aria-pressed="true"] {
   border: 1px solid var(--lesson-border);
 }
 .fold-box[open] { padding-bottom: 12px; }
-.fold-box > summary {
+.fold-box > summary,
+.more-box > details > summary {
   cursor: pointer;
+  padding: calc((48px - 1.5em) / 2) 0;
   font-weight: 700;
-  line-height: 48px;
+  line-height: 1.5;
   color: var(--lesson-secondary-text);
 }
+/* 접은 내용을 칸 밖에 두어, 접은 채로 인쇄해도 종이에는 모두 나온다. */
+@media screen {
+  .more-box > details:not([open]) + .result-grid-2col { display: none; }
+}
+
 summary:focus-visible {
   outline: 3px solid var(--lesson-focus-ring);
   outline-offset: 2px;
@@ -1202,43 +1213,24 @@ summary:focus-visible {
 }
 
 .stamp-tour-board {
-  margin: 14px 0;
-  padding: 16px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  margin: 10px 0;
+  padding: 10px 14px;
   border-radius: 12px;
   background: var(--lesson-chart-bg);
-  border: 2px solid var(--lesson-border);
+  border: 1px solid var(--lesson-border);
 }
 
 .stamp-tour-board h3 {
-  margin: 0 0 10px;
-  font-size: 1.04rem;
+  margin: 0;
+  font-size: 1rem;
 }
 
-.stamp-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
-  gap: 10px;
-}
-
-.stamp-item {
-  padding: 12px;
-  border-radius: 10px;
-  background: var(--lesson-surface);
-  border: 1px dashed var(--lesson-border);
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.stamp-done {
-  border: 2px solid var(--lesson-accent-gold-dark);
-  background: var(--lesson-step-current-bg);
-}
-
-.stamp-icon {
-  font-weight: 800;
-  font-size: 0.9rem;
-}
+.stamp-item { white-space: nowrap; }
+span.stamp-item { color: var(--lesson-text-muted); }
 
 .ai-quick-chips {
   display: flex;
@@ -1955,12 +1947,12 @@ summary:focus-visible {
   header { color: #000; background: none; padding: 0 4px; margin-bottom: 4px; }
   header h1, header .eyebrow { color: #000; }
   #step { border: 0; padding: 0 !important; page-break-inside: auto; }
-  button, .buttons, .actions, .timer, nav, .unit-card-bar, .confetti-burst, .teacher-dock-zone, .teacher-talk-banner, .exp-tab-bar, .rule-word-cards, .letter-choice-list, .bridge-choice-row, .confidence-btns, .spoiler-hint-row, .visual-toolbar, .flag-controls, .qr-modal-box, .fill-whole-controls, .train-pick-row, .mystery-pick-row, #lesson-ai-panel, #error:empty, footer { display: none !important; }
+  button, .buttons, .actions, .timer, nav, .unit-card-bar, .confetti-burst, .teacher-dock-zone, .teacher-talk-banner, .exp-tab-bar, .rule-word-cards, .letter-choice-list, .bridge-choice-row, .confidence-btns, .spoiler-hint-row, .visual-toolbar, .flag-controls, .qr-modal-box, .fill-whole-controls, .train-pick-row, .mystery-pick-row, .more-box > details, #lesson-ai-panel, #error:empty, footer { display: none !important; }
   .solo-report-card, .notebook-summary-card, .friend-letter-card, .bridge-mission-card, .stamp-tour-board, .print-certificate-box { page-break-inside: avoid; margin: 6px 0 !important; padding: 8px 10px !important; }
   .print-only { display: block; }
   .step-card h2, .step-card h3, .step-card p { margin-block: 4px; }
-  .answer, .comparison, .stamp-item { padding: 4px 8px; }
-  .stamp-grid { grid-template-columns: 1fr; gap: 4px; }
+  .answer, .comparison { padding: 4px 8px; }
+  .more-box { margin: 0; padding: 0; border: 0; background: none; }
   .letter-print-line { margin: 6px 0; line-height: 2; overflow-wrap: anywhere; }
   .notice { border: 1px solid #999; }
   .answer, .memory, .comparison {
