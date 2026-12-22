@@ -758,6 +758,38 @@ async function testThinkOrder(browser) {
   log('휴대폰 주제 버튼: 큰글씨에서도 글씨가 버튼 안에 들어감', spills.length === 0, spills.join(', '));
 }
 
+// 막대와 수직선은 왼쪽 끝과 전체 길이가 같게 위아래로 놓여야 한 조각의 길이를 바로 견줄 수 있다
+async function testBarsStacked(browser) {
+  const cases = [[390, 844, false], [600, 960, false], [820, 1180, false], [1280, 720, false], [1920, 1080, true]];
+  const problems = (await Promise.all(cases.map(async ([width, height, board]) => {
+    const context = await browser.newContext({ viewport: { width, height } });
+    const page = await context.newPage();
+    await page.goto(`${BASE}lesson.html`, { waitUntil: 'domcontentloaded' });
+    if (board) await page.click('#board-toggle');
+    const bad = [];
+    const check = async label => {
+      const r = await page.evaluate(() => {
+        const [a, b] = [...document.querySelectorAll('.bar-pair svg')].map(s => s.getBoundingClientRect());
+        return { stacked: Math.abs(a.left - b.left) < 1 && Math.abs(a.width - b.width) < 1 && b.top >= a.bottom - 12, scroll: document.documentElement.scrollHeight - innerHeight };
+      });
+      if (!r.stacked) bad.push(`${label} 나란히`);
+      if (board && r.scroll > 0) bad.push(`${label} 스크롤 ${r.scroll}px`);
+    };
+    await check('1단계');
+    await page.click('button[data-step-index="1"]');
+    await check('2단계');
+    await page.click('button[data-step-index="2"]');
+    await check('3단계');
+    await page.click('button[data-pick-poll="transfer"][data-pick-choice="B"]');
+    await check('3단계 고른 뒤');
+    await page.click('button[data-action="toggle-numberline"]');
+    await check('3단계 수직선');
+    await context.close();
+    return bad.map(b => `${width}px ${b}`);
+  }))).flat();
+  log('막대·수직선: 모든 화면에서 왼쪽 끝을 맞춰 위아래로 놓고, 수업 화면은 스크롤 없음', problems.length === 0, problems.join(', '));
+}
+
 async function testRememberedSettings(browser) {
   const context = await browser.newContext();
   const page = await context.newPage();
@@ -848,6 +880,7 @@ try {
   await testBarTextSize(browser);
   await testNumberLineText(browser);
   await testThinkOrder(browser);
+  await testBarsStacked(browser);
   await testRememberedSettings(browser);
   await testLessonAiPanelFeatures(browser);
 } finally {
