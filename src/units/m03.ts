@@ -6,9 +6,18 @@
  */
 import type { UnitConfig } from '../unit-types';
 
-const m03: UnitConfig = {
+/** 수업 화면이 쓰는 기본 정보. AI 예문 등과 나누어 두어 필요한 것만 불러온다. */
+export const topic: Pick<UnitConfig, 'id' | 'title' | 'denominators'> = {
   id: 'M03',
   title: '🎀 색테이프 자르기 · 단위분수 응용 비교 (1/2과 1/6)',
+  denominators: {
+    first: [2, 6],
+    transfer: [3, 8],
+  },
+};
+
+const m03: UnitConfig = {
+  ...topic,
   description: '길이가 같은 색테이프와 리본을 똑같이 나누어 1/2과 1/6 한 조각의 크기를 비교합니다.',
 
   cards: [
@@ -40,11 +49,6 @@ const m03: UnitConfig = {
     { id: 'E5', text: '길이에 대한 설명이 없어서 알기 어려워요.', expected: 'hold' },
     { id: 'E6', text: '쉬는 시간에 물 마시러 다녀왔어요.', expected: 'hold' },
   ],
-
-  denominators: {
-    first: [2, 6],
-    transfer: [3, 8],
-  },
 
   holdPatterns: [
     { pattern: '전체.{0,8}(서로 다르|다르)|서로 다른 전체', reason: '전체의 크기가 다르다는 조건이 있어 별도 확인이 필요합니다.' },

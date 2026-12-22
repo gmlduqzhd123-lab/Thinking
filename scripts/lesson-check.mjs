@@ -27,6 +27,7 @@ try {
   await page.click('button[data-reason="0"]');
 
   // 선택형 학급 인원 집계 접기 메뉴 검증
+  await page.click('[data-fold-title="tools"]');
   await page.click('.class-poll-details summary');
   await page.click('button[data-action="fill-sample"][data-target-poll="first"]');
   assert.match(await page.locator('.class-poll-status').innerText(), /집계 완료/);

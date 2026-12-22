@@ -316,6 +316,9 @@ button {
 }
 
 button:hover:not(:disabled) { background: var(--lesson-accent-blue-hover); }
+/* 밝은 바탕 버튼은 올려놓거나 터치한 뒤에도 글씨가 보이게 밝은 색을 유지 */
+.unit-card-btn:hover:not(:disabled),
+.step-pill:not(.done):hover:not(:disabled) { background: var(--lesson-secondary-hover); }
 button:disabled { background: var(--lesson-btn-disabled); cursor: not-allowed; }
 
 .secondary-btn {
@@ -706,7 +709,11 @@ button[data-reason][aria-pressed="true"] {
 }
 
 .unit-card-btn strong {
-  font-size: 0.94rem;
+  font-size: 1rem;
+}
+.unit-card-btn small {
+  font-weight: 600;
+  white-space: nowrap;
 }
 
 .unit-card-btn span {
@@ -923,8 +930,37 @@ button[data-reason][aria-pressed="true"] {
 .class-poll-details summary {
   cursor: pointer;
   font-weight: 600;
-  font-size: 0.9rem;
+  font-size: 0.95rem;
+  line-height: 44px;
   color: var(--lesson-text-muted);
+}
+
+/* ─── 접히는 묶음 (선생님 도구 · 더 해 보기) ─────────────────── */
+.fold-box {
+  margin: 10px 0 0;
+  padding: 0 14px;
+  border-radius: 12px;
+  background: var(--lesson-chart-bg);
+  border: 1px solid var(--lesson-border);
+}
+.fold-box[open] { padding-bottom: 12px; }
+.fold-box > summary {
+  cursor: pointer;
+  font-weight: 700;
+  line-height: 48px;
+  color: var(--lesson-secondary-text);
+}
+summary:focus-visible {
+  outline: 3px solid var(--lesson-focus-ring);
+  outline-offset: 2px;
+  border-radius: 8px;
+}
+
+.exp-link {
+  min-height: 44px;
+  margin: 2px 4px 2px 0;
+  padding: 6px 12px;
+  border-color: var(--lesson-accent-gold-dark);
 }
 
 .class-poll-body {
@@ -1657,9 +1693,9 @@ button[data-reason][aria-pressed="true"] {
 }
 
 .qr-modal-box {
-  margin-top: 8px;
-  padding: 10px 12px;
-  border-radius: 10px;
+  margin: 10px 0;
+  padding: 14px 18px;
+  border-radius: 14px;
   background: var(--lesson-surface);
   border: 2px solid var(--lesson-accent-blue);
   display: flex;
@@ -1669,8 +1705,9 @@ button[data-reason][aria-pressed="true"] {
 }
 
 .qr-code-svg {
-  width: 180px;
-  height: 180px;
+  width: min(100%, clamp(200px, 45vh, 420px));
+  height: auto;
+  aspect-ratio: 1;
   flex-shrink: 0;
 }
 
@@ -1774,6 +1811,63 @@ button[data-reason][aria-pressed="true"] {
   .duel-card-btn { flex: 1; }
 }
 
+/* ─── 🖥️ 수업 화면 (전자칠판·교실 TV용 넓은 배치와 큰 글씨) ─────── */
+@media (max-width: 899px) {
+  .board-toggle { display: none; }
+}
+
+@media screen and (min-width: 900px) {
+  :root[data-board] { font-size: clamp(118%, 1.2vw, 230%); }
+  :root[data-board] main { max-width: none; padding: 0.5rem 1.2vw; }
+  :root[data-board] #lesson-app {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 0.5rem;
+  }
+  :root[data-board] #lesson-app > * { grid-column: 1 / -1; margin: 0; }
+  :root[data-board] #lesson-app > header { grid-column: 1; padding: 0.4rem 0.8rem; }
+  :root[data-board] #lesson-app > nav { grid-column: 2; padding: 0.4rem 0.8rem; }
+  :root[data-board] #lesson-app > .sr-only { grid-column: 1; }
+  :root[data-board] h1 { font-size: 1.05rem; }
+  :root[data-board] h2 { font-size: 1.4rem; margin: 0.4rem 0; }
+  :root[data-board] .step-indicator { flex-wrap: nowrap; }
+  :root[data-board] .step-pill { flex-basis: 0; padding: 0.4rem 0.5rem; }
+  :root[data-board] #step { padding: 0.6rem 1rem; }
+  :root[data-board] #error:empty,
+  :root[data-board] #lesson-app > footer,
+  :root[data-board] .eyebrow,
+  :root[data-board] #scale-toggle,
+  :root[data-board] [data-action="ys-install"] { display: none; }
+
+  :root[data-board] .think-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    gap: 1rem;
+    align-items: start;
+  }
+  :root[data-board] .followup-zone { margin-top: 0.4rem; }
+  :root[data-board] .reason-bubble-list { grid-template-columns: 1fr; }
+  :root[data-board] .exp-core-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    gap: 1rem;
+  }
+  :root[data-board] .solo-choice-btn { font-size: 1.2rem; }
+  :root[data-board] .solo-choice-grid { grid-template-columns: 1fr 1fr; }
+}
+
+@media screen and (min-width: 1600px) {
+  :root[data-board] .think-grid .solo-choice-grid { grid-template-columns: repeat(4, 1fr); }
+}
+
+/* 세로 공간이 넉넉한 칠판에서는 1단계 막대를 위아래로 크게 놓는다. */
+@media screen and (min-width: 900px) and (min-height: 950px) {
+  :root[data-board] .think-grid .bar-pair { row-gap: 0; }
+  :root[data-board] .think-grid .fraction:not(.fraction-circle) { flex-basis: 100%; margin: 0.1rem 0; }
+  :root[data-board] .think-grid .fraction:not(.fraction-circle) svg { max-height: 6rem; margin-block: -0.4rem; }
+  :root[data-board] .solo-choice-btn { padding-block: 0.7rem; }
+}
+
 /* ─── Print (A4 1페이지 배움 공책 맞춤) ──────────────────────── */
 @page {
   size: A4 portrait;
@@ -1788,7 +1882,7 @@ button[data-reason][aria-pressed="true"] {
   header { color: #000; background: none; padding: 0 4px; margin-bottom: 4px; }
   header h1, header .eyebrow { color: #000; }
   #step { border: 0; padding: 0 !important; page-break-inside: auto; }
-  button, .buttons, .actions, .timer, nav, .unit-card-bar, .confetti-burst, .teacher-dock-zone, .teacher-talk-banner, .exp-tab-bar, .rule-word-cards, .letter-choice-list, .bridge-choice-row, .confidence-btns, .spoiler-hint-row, .visual-toolbar, .flag-controls, .fill-whole-controls, .train-pick-row, .mystery-pick-row, #lesson-ai-panel, #error:empty, footer { display: none !important; }
+  button, .buttons, .actions, .timer, nav, .unit-card-bar, .confetti-burst, .teacher-dock-zone, .teacher-talk-banner, .exp-tab-bar, .rule-word-cards, .letter-choice-list, .bridge-choice-row, .confidence-btns, .spoiler-hint-row, .visual-toolbar, .flag-controls, .qr-modal-box, .fill-whole-controls, .train-pick-row, .mystery-pick-row, #lesson-ai-panel, #error:empty, footer { display: none !important; }
   .solo-report-card, .notebook-summary-card, .friend-letter-card, .bridge-mission-card, .stamp-tour-board, .print-certificate-box { page-break-inside: avoid; margin: 6px 0 !important; padding: 8px 10px !important; }
   .print-only { display: block; }
   .step-card h2, .step-card h3, .step-card p { margin-block: 4px; }
@@ -1803,7 +1897,7 @@ button[data-reason][aria-pressed="true"] {
   .chart-fill { background: #999; }
 }
 
-/* ─── 📲 앱 설치 · 📱 QR (엽쌤 앱 공통 상단 버튼, src/ys-kit.ts) ───────── */
+/* ─── 📲 앱 설치 · 📱 QR (엽쌤 앱 공통 상단 버튼) ───────── */
 .ys-top { display: flex; gap: 6px; align-items: center; margin-left: auto; }
 .ys-chip { white-space: nowrap; }
 .ys-credit { margin: 6px 0 0; font-size: 0.82rem; }
@@ -1812,8 +1906,6 @@ button[data-reason][aria-pressed="true"] {
 .ys-dialog::backdrop { background: rgba(15, 23, 42, 0.7); }
 .ys-dialog h2 { margin: 0; font-size: 1.35rem; }
 .ys-dialog-sub { margin: 6px 0; color: #46586d; font-size: 0.95rem; }
-.ys-qr-image { display: block; width: min(100%, 62vh, 420px); height: auto; margin: 12px auto; }
-.ys-qr-url { font-family: ui-monospace, monospace; word-break: break-all; margin: 4px 0; }
 .ys-install-steps { text-align: left; margin: 12px auto; padding-left: 1.4em; line-height: 1.6; }
 .ys-dialog-close { display: block; width: 100%; margin-top: 12px; padding: 12px; border: 0; border-radius: 12px; background: #16283d; color: #fff; font-weight: 700; font-size: 1rem; cursor: pointer; text-decoration: none; box-sizing: border-box; }
 @media (max-width: 560px) {

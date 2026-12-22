@@ -5,9 +5,18 @@
  */
 import type { UnitConfig } from '../unit-types';
 
-const m02: UnitConfig = {
+/** 수업 화면이 쓰는 기본 정보. AI 예문 등과 나누어 두어 필요한 것만 불러온다. */
+export const topic: Pick<UnitConfig, 'id' | 'title' | 'denominators'> = {
   id: 'M02',
   title: '🍕 피자 조각 고르기 · 단위분수 심화 비교 (1/4과 1/7)',
+  denominators: {
+    first: [4, 7],
+    transfer: [5, 8],
+  },
+};
+
+const m02: UnitConfig = {
+  ...topic,
   description: '크기가 같은 피자와 리본을 똑같이 나누어 1/4과 1/7 한 조각의 크기를 비교합니다.',
 
   cards: [
@@ -39,11 +48,6 @@ const m02: UnitConfig = {
     { id: 'E5', text: '문제에 그림이나 길이 설명이 전혀 없어요.', expected: 'hold' },
     { id: 'E6', text: '점심시간에 친구들과 축구를 했어요.', expected: 'hold' },
   ],
-
-  denominators: {
-    first: [4, 7],
-    transfer: [5, 8],
-  },
 
   holdPatterns: [
     { pattern: '전체.{0,8}(서로 다르|다르)|서로 다른 전체', reason: '전체의 크기가 다르다는 조건이 있어 별도 확인이 필요합니다.' },
