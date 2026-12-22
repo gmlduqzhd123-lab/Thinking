@@ -1,6 +1,8 @@
 # 배포 및 기능 현황 (v1.0.0)
 
-- **버전**: v1.0.0 정식 릴리스
+- **버전**: v1.0.0 정식 버전
+- **정식 버전 범위**: 배포 주소에서 여는 수업 화면. AI 후보 추천(`lesson-ai.html`)은 배포하지 않으며, 판단 기준값은 교사 검수 자료로 조정하지 않은 잠정값
+- **아직 확인하지 않은 것**: 실제 교실 기기 시험([기록](SCHOOL_DEVICE_VALIDATION.md))
 - **배포 주소**: `https://gmlduqzhd123-lab.github.io/Thinking/` (및 `https://gmlduqzhd123-lab.github.io/Thinking/lesson.html`)
 - **지원 단원**:
   - `M01 · 단위분수 비교` (1/3 vs 1/5, 전이 1/4 vs 1/6)
