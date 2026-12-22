@@ -614,7 +614,7 @@ function renderOptionalClassPoll(poll: Poll, dA: number, dB: number): string {
 
 // ─── 4단계 화면별 본문 ───────────────────────────────────────────
 
-/** 1단계: 캡슐형 주제 탭 + 깜짝 분수 뽑기 + 한 줄 질문 배너 + 시각 모형 + 1클릭 선택 & 점진적 후속 질문 + 하단 교사 독. */
+/** 1단계: 주제 탭 → 질문 → 막대 → 보기 → (답을 고르면) 확신·이유 → 모양·힌트 버튼 → 교사 도구. */
 function renderThinkPhase(): string {
   const [firstA, firstB] = activeDenominators().first;
   const story = storyDilemmas[selectedUnitId] ?? storyDilemmas.M01;
@@ -626,7 +626,7 @@ function renderThinkPhase(): string {
     return `<button type="button" data-unit-id="${u.id}" class="unit-card-btn ${active ? 'unit-card-active' : ''}" aria-pressed="${active}"><strong>${name} <small>1/${pair[0]}과 1/${pair[1]}</small></strong><span class="unit-stamp-tag">${isCleared ? '⭐ 완료' : active ? '🔍 탐구 중' : '시작'}</span></button>`;
   }).join('');
 
-  return `<div class="unit-card-bar" role="group" aria-label="탐구할 분수 이야기 고르기">${unitCards}<button type="button" id="random-unit-btn" data-action="random-unit" class="secondary-btn random-unit-pill ${customPair ? 'unit-card-active' : ''}" aria-pressed="${customPair !== null}">🎲 깜짝 분수${customPair ? ` (1/${firstA} vs 1/${firstB})` : ''}</button></div>
+  return `<div class="unit-card-bar" role="group" aria-label="탐구할 분수 이야기 고르기">${unitCards}<button type="button" id="random-unit-btn" data-action="random-unit" class="secondary-btn random-unit-pill ${customPair ? 'unit-card-active' : ''}" aria-pressed="${customPair !== null}">🎲 깜짝 분수${customPair ? ` <small>(1/${firstA} vs 1/${firstB})</small>` : ''}</button></div>
     <div class="step-card">
       <h2 tabindex="-1">① 처음 생각 고르기 · 1/${firstA}과 1/${firstB} 비교</h2>
       <div class="think-grid"><div>
@@ -640,7 +640,7 @@ function renderThinkPhase(): string {
       ${renderChoiceButtons('first', firstA, firstB)}
       ${renderInstantFeedback('first', firstA, firstB)}
       </div>
-      ${myChoices.first ? `<div class="followup-zone followup-ready">
+      ${myChoices.first || reasonSelected ? `<div class="followup-zone followup-ready">
         ${renderConfidencePicker('first')}
         <div class="reason-section">
           <h3>💭 왜 그렇게 생각했나요?</h3>

@@ -1905,12 +1905,16 @@ summary:focus-visible {
   .unit-card-bar { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
   .unit-card-bar button { padding: 6px 4px; border-radius: 14px; justify-content: center; text-align: center; word-break: keep-all; font-size: 0.9rem; line-height: 1.3; }
   .unit-card-btn strong { font-size: inherit; }
-  .unit-card-btn small,
+  .unit-card-bar small,
   .unit-card-btn .unit-stamp-tag { display: none; }
   .think-grid .solo-choice-grid { grid-template-columns: 1fr 1fr; }
   .story-dilemma-card .question-lead { order: 1; flex-basis: 100%; }
   .story-dilemma-card .tts-btn { margin-left: auto; }
   .story-dilemma-card .tts-status { order: 2; }
+}
+
+@media screen and (max-width: 379px) {
+  .unit-card-bar { grid-template-columns: 1fr 1fr; }
 }
 
 /* 세로 공간이 넉넉한 칠판에서는 1단계 막대를 위아래로 크게 놓는다. */
