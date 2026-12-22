@@ -716,6 +716,48 @@ async function testNumberLineText(browser) {
   log('수직선 깃발 그림을 직접 눌러 빼기 작동', results.every(r => r.tapped === 4), results.map(r => r.tapped).join('/'));
 }
 
+// 1단계는 먼저 답을 정한 뒤에 확신과 이유를 돌아보게 하고, 휴대폰에서도 질문·막대·보기를 한눈에 보게 한다
+async function testThinkOrder(browser) {
+  const results = await Promise.all([[390, 664], [820, 1180], [1280, 720]].map(async ([width, height]) => {
+    const context = await browser.newContext({ viewport: { width, height } });
+    const page = await context.newPage();
+    await page.goto(`${BASE}lesson.html`, { waitUntil: 'domcontentloaded' });
+    const view = () => page.evaluate(() => {
+      const box = s => document.querySelector(s)?.getBoundingClientRect();
+      const order = ['.story-dilemma-card', '.bar-pair', '.solo-choice-grid', '.followup-zone', '.think-grid .visual-controls-bar'].map(s => box(s));
+      return {
+        ordered: order.every((b, i) => b && (i === 0 || b.top >= order[i - 1].bottom - 1)),
+        asks: document.querySelectorAll('.think-grid .confidence-btns button, .think-grid [data-reason]').length,
+        span: Math.round(order[2].bottom - order[0].top),
+      };
+    });
+    const before = await view();
+    await page.click('button[data-pick-poll="first"][data-pick-choice="B"]');
+    const after = await view();
+    await context.close();
+    return { width, before, after, ok: before.ordered && after.ordered && before.asks === 0 && after.asks === 6 && before.span <= height };
+  }));
+  log('1단계 순서: 질문→막대→보기→확신·이유(고른 뒤)→보조 버튼, 질문부터 보기까지 한 화면 높이', results.every(r => r.ok), JSON.stringify(results));
+
+  // 좁은 휴대폰에서 큰글씨와 깜짝 분수까지 켜도 주제 버튼 글씨가 버튼 밖으로 나가지 않아야 한다
+  const spills = (await Promise.all([320, 360, 390].map(async width => {
+    const context = await browser.newContext({ viewport: { width, height: 664 } });
+    const page = await context.newPage();
+    await page.goto(`${BASE}lesson.html`, { waitUntil: 'domcontentloaded' });
+    await page.click('#scale-toggle');
+    await page.click('#random-unit-btn');
+    const spilled = await page.evaluate(() => [...document.querySelectorAll('.unit-card-bar button')].filter(b => {
+      const range = document.createRange();
+      range.selectNodeContents(b);
+      const [text, box] = [range.getBoundingClientRect(), b.getBoundingClientRect()];
+      return text.left < box.left || text.right > box.right || box.height > 90;
+    }).map(b => b.textContent));
+    await context.close();
+    return spilled.map(t => `${width}px ${t}`);
+  }))).flat();
+  log('휴대폰 주제 버튼: 큰글씨에서도 글씨가 버튼 안에 들어감', spills.length === 0, spills.join(', '));
+}
+
 async function testRememberedSettings(browser) {
   const context = await browser.newContext();
   const page = await context.newPage();
@@ -805,6 +847,7 @@ try {
   await testHoverContrast(browser);
   await testBarTextSize(browser);
   await testNumberLineText(browser);
+  await testThinkOrder(browser);
   await testRememberedSettings(browser);
   await testLessonAiPanelFeatures(browser);
 } finally {
