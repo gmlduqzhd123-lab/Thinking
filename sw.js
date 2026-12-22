@@ -1,8 +1,8 @@
 // 인터넷이 끊겨도 수업 화면이 열리게 하는 서비스 워커.
 // CLAUDE.md 보호 규칙: 캐시 이름은 thinking-으로 시작하고, 지울 때도 thinking-만 지우며,
 // 아래 목록(수업 화면 파일) 밖의 요청은 가로채지 않는다. AI 모델·WASM은 목록에 넣지 않는다.
-const CACHE = 'thinking-offline-a0cf41a224a6';
-const FILES = new Set(["","index.html","lesson.html","manifest.webmanifest","icons/favicon-32.png","assets/constants-CYr9ulPU.js","assets/lesson-BJpYJq1Y.js","assets/lesson-C1kkuvUS.css","assets/qr-encoder-QMPRWlhW.js"].map(path => new URL(path, self.registration.scope).href));
+const CACHE = 'thinking-offline-22ad5b1e0194';
+const FILES = new Set(["","index.html","lesson.html","manifest.webmanifest","icons/favicon-32.png","assets/constants-CYr9ulPU.js","assets/lesson-C1kkuvUS.css","assets/lesson-D9ng89ii.js","assets/qr-encoder-QMPRWlhW.js"].map(path => new URL(path, self.registration.scope).href));
 const PAGE_WAIT_MS = 3000;
 
 self.addEventListener('install', event => {
