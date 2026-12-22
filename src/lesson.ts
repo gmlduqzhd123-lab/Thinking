@@ -636,23 +636,23 @@ function renderThinkPhase(): string {
         <button type="button" data-action="speak-story" class="secondary-btn tts-btn">🔊 읽어주기</button>
         ${ttsSpoken ? '<p id="tts-status" class="tts-status" role="status">🔊 음성으로 읽어주었어요!</p>' : ''}
       </div>
-      <div class="visual-controls-bar">
-        <div class="visual-toolbar" role="group" aria-label="분수 모양 바꾸기"><button type="button" data-action="toggle-model" class="secondary-btn visual-btn" aria-pressed="${visualModel === 'circle'}">${visualModel === 'circle' ? '📏 막대 모양' : '🍕 원형 모양'}</button></div>
-        <div class="spoiler-hint-row">
-          <button type="button" data-action="toggle-spoiler" class="secondary-btn" aria-pressed="${spoilerPreview}">${spoilerPreview ? '🙈 눈금 가리기' : '👀 눈금 힌트'}</button>
-          <button type="button" data-action="toggle-pattern" class="secondary-btn" aria-pressed="${patternMode}">${patternMode ? '🎨 기본 색상' : '🎨 빗금 패턴'}</button>
-        </div>
-      </div>
       <div class="bar-pair">${bar(firstA, !spoilerPreview)}${bar(firstB, !spoilerPreview)}</div>
       ${renderChoiceButtons('first', firstA, firstB)}
       ${renderInstantFeedback('first', firstA, firstB)}
       </div>
-      <div class="followup-zone ${myChoices.first ? 'followup-ready' : ''}">
+      ${myChoices.first ? `<div class="followup-zone followup-ready">
         ${renderConfidencePicker('first')}
         <div class="reason-section">
           <h3>💭 왜 그렇게 생각했나요?</h3>
           <div class="actions reason-bubble-list">${reasonCards.map((label, i) => `<button type="button" data-reason="${i}" class="reason-bubble-btn" aria-label="${label}" aria-pressed="${reasonSelected === String(i)}"><span class="student-bubble">${reasonStudentBubbles[i]}</span></button>`).join('')}</div>
           ${aiLinkedCardTitle ? `<p class="ai-linked-badge">🤖 AI 추천 연결: <strong>${aiLinkedCardTitle}</strong></p>` : ''}
+        </div>
+      </div>` : '<p class="followup-zone">💭 답을 고르면 얼마나 확신하는지, 왜 그렇게 생각했는지 물어볼게요.</p>'}
+      <div class="visual-controls-bar">
+        <div class="visual-toolbar" role="group" aria-label="분수 모양 바꾸기"><button type="button" data-action="toggle-model" class="secondary-btn visual-btn" aria-pressed="${visualModel === 'circle'}">${visualModel === 'circle' ? '📏 막대 모양' : '🍕 원형 모양'}</button></div>
+        <div class="spoiler-hint-row">
+          <button type="button" data-action="toggle-spoiler" class="secondary-btn" aria-pressed="${spoilerPreview}">${spoilerPreview ? '🙈 눈금 가리기' : '👀 눈금 힌트'}</button>
+          <button type="button" data-action="toggle-pattern" class="secondary-btn" aria-pressed="${patternMode}">${patternMode ? '🎨 기본 색상' : '🎨 빗금 패턴'}</button>
         </div>
       </div>
       </div>
