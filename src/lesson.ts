@@ -4,6 +4,7 @@ import { topic as m01 } from './units/m01';
 import { topic as m02 } from './units/m02';
 import { topic as m03 } from './units/m03';
 import './lesson.css';
+import { loadSettings, saveSetting } from './settings';
 import { installHidden, openInstall } from './ys-kit';
 import { createLessonQrSvg, copyLessonUrl } from './lesson-share';
 import { miniFracSvg, barFractionSvg, renderFlagNumberLineSvg, type VisualModel } from './lesson-svg';
@@ -176,7 +177,8 @@ function activeDenominators(): { readonly first: readonly [number, number]; read
 }
 
 function isDarkTheme(): boolean {
-  return document.documentElement.getAttribute('data-theme') === 'dark';
+  const theme = document.documentElement.getAttribute('data-theme');
+  return theme ? theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
 }
 
 function isLargeScale(): boolean {
@@ -1440,6 +1442,7 @@ app.addEventListener('click', async event => {
     button.textContent = soundEnabled ? '🔊 효과음' : '🔇 음소거';
     button.setAttribute('aria-pressed', String(soundEnabled));
     if (soundEnabled) playSound('click');
+    saveSetting({ sound: soundEnabled });
     return;
   }
 
@@ -1448,6 +1451,7 @@ app.addEventListener('click', async event => {
     document.documentElement.setAttribute('data-theme', nextTheme);
     button.textContent = nextTheme === 'dark' ? '☀️' : '🌙';
     button.setAttribute('aria-pressed', String(nextTheme === 'dark'));
+    saveSetting({ theme: nextTheme });
     return;
   }
 
@@ -1468,6 +1472,7 @@ app.addEventListener('click', async event => {
     document.documentElement.setAttribute('data-scale', nextScale);
     button.textContent = nextScale === 'large' ? '🔍 기본' : '🔍 큰글씨';
     button.setAttribute('aria-pressed', String(nextScale === 'large'));
+    saveSetting({ scale: nextScale });
     return;
   }
 
@@ -1929,10 +1934,22 @@ document.addEventListener('fullscreenchange', () => {
 });
 
 // ─── 세션 보호 ───────────────────────────────────────────────────
+// 답이나 집계가 있을 때만, 실수로 닫거나 새로고침하기 전에 브라우저가 한 번 묻게 한다.
+window.addEventListener('beforeunload', event => {
+  const hasWork = clearedUnits.size > 0 || reasonSelected || ruleChoice
+    || Object.values(myChoices).some(Boolean) || Object.values(pollData).some(hasPollInput);
+  if (!hasWork) return;
+  event.preventDefault();
+  event.returnValue = true; // 예전 브라우저용
+});
 window.addEventListener('pagehide', () => resetSession());
 window.addEventListener('pageshow', event => { if (event.persisted) resetSession(); });
 
 // ─── 초기 렌더 ───────────────────────────────────────────────────
+const remembered = loadSettings();
+if (remembered.theme) document.documentElement.setAttribute('data-theme', remembered.theme);
+if (remembered.scale) document.documentElement.setAttribute('data-scale', remembered.scale);
+soundEnabled = remembered.sound ?? true;
 try {
   const urlParams = new URLSearchParams(window.location.search);
   const qTopic = urlParams.get('topic') || urlParams.get('unit');
@@ -1956,6 +1973,14 @@ const [initA, initB] = activeDenominators().first;
 exploreBaseDenominator = initA;
 exploreDenominator = initB;
 render();
+
+// 게시된 주소(/Thinking/)에서만 오프라인 열기를 준비한다. 실패해도 수업에는 영향이 없다.
+if (import.meta.env.BASE_URL !== '/' && !aiEnabled) {
+  window.addEventListener('load', () => {
+    const base = import.meta.env.BASE_URL;
+    navigator.serviceWorker?.register(`${base}sw.js`, { scope: base, updateViaCache: 'none' }).catch(() => {});
+  });
+}
 
 if (aiEnabled) {
   void import('./lesson-ai-panel').then(({ createLessonAiPanel }) => {

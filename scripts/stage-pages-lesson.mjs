@@ -1,10 +1,11 @@
-import { readFile, readdir, mkdir, copyFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { readFile, readdir, mkdir, copyFile, writeFile } from 'node:fs/promises';
 import { resolve, join, basename } from 'node:path';
 
 const targetArg = process.argv[2];
-if (!targetArg) throw new Error('Usage: node scripts/stage-pages-lesson.mjs <empty-stage-directory>');
+if (!targetArg) throw new Error('Usage: node scripts/stage-pages-lesson.mjs <empty-stage-directory> [dist-directory]');
 const target = resolve(targetArg);
-const dist = resolve(import.meta.dirname, '../dist');
+const dist = resolve(process.argv[3] ?? join(import.meta.dirname, '../dist'));
 const html = await readFile(join(dist, 'lesson.html'), 'utf8');
 if (!html.includes('<title>생각의 갈림길 AI · 단위분수 비교 수업</title>')) throw new Error('Missing lesson page title');
 const references = [...html.matchAll(/(?:src|href)="(\/Thinking\/assets\/[^"\s]+)"/g)].map(match => match[1]);
@@ -23,4 +24,10 @@ await mkdir(join(target, 'icons'), { recursive: true });
 for (const file of PUBLIC_FILES) await copyFile(join(dist, file), join(target, file));
 const staged = await readdir(join(target, 'assets'));
 if (staged.length !== 4) throw new Error('Staged asset count mismatch');
-console.log(JSON.stringify({ staged: ['index.html', 'lesson.html', ...PUBLIC_FILES, ...staged.map(name => `assets/${name}`)], omitted: 'local ONNX model, WASM, holdout TSV' }, null, 2));
+// 오프라인용 sw.js: 방금 게시 폴더에 담은 수업 화면 파일만 저장 목록에 넣고, 내용이 바뀌면 버전도 바뀐다.
+const offlineFiles = ['', 'index.html', 'lesson.html', 'manifest.webmanifest', 'icons/favicon-32.png', ...staged.map(name => `assets/${name}`)];
+const template = await readFile(resolve(import.meta.dirname, '../src/service-worker.js'), 'utf8');
+const hash = createHash('sha256').update(template);
+for (const file of offlineFiles) hash.update(file).update(await readFile(join(target, file || 'index.html')));
+await writeFile(join(target, 'sw.js'), template.replace(/^\/\/ scripts.*\n/m, '').replace('__VERSION__', hash.digest('hex').slice(0, 12)).replace('__FILES__', JSON.stringify(offlineFiles)));
+console.log(JSON.stringify({ staged: ['index.html', 'lesson.html', ...PUBLIC_FILES, 'sw.js', ...staged.map(name => `assets/${name}`)], omitted: 'local ONNX model, WASM, holdout TSV' }, null, 2));

@@ -565,6 +565,40 @@ async function testClassroomLayout(browser) {
   await page.close();
 }
 
+async function testRememberedSettings(browser) {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  const asked = [];
+  page.on('dialog', d => { asked.push(d.type()); void d.accept(); });
+  const state = () => page.evaluate(() => ({ theme: document.documentElement.dataset.theme, scale: document.documentElement.dataset.scale, sound: document.querySelector('#sound-toggle').getAttribute('aria-pressed') }));
+  await page.goto(`${BASE}lesson.html`, { waitUntil: 'domcontentloaded' });
+  await page.click('#theme-toggle');
+  await page.click('#scale-toggle');
+  await page.click('#sound-toggle');
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  const kept = await state();
+  log('화면 설정(어두운 화면·큰글씨·효과음)을 다시 열어도 기억', kept.theme === 'dark' && kept.scale === 'large' && kept.sound === 'false', JSON.stringify(kept));
+  log('답이 없으면 나갈 때 묻지 않음', asked.length === 0);
+
+  await page.click('button[data-pick-poll="first"][data-pick-choice="A"]');
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  const stored = await page.evaluate(() => Object.entries(localStorage));
+  const answerGone = await page.locator('button[data-pick-poll="first"][data-pick-choice="A"]').getAttribute('aria-pressed') === 'false';
+  log('답이 있으면 나가기 전에 한 번 묻고, 답은 저장하지 않음', asked.join() === 'beforeunload' && answerGone && stored.length === 1 && stored[0][0] === 'thinking-settings' && stored[0][1] === '{"theme":"dark","scale":"large","sound":false}', JSON.stringify(stored));
+
+  await page.evaluate(() => localStorage.setItem('thinking-settings', '{broken'));
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  log('설정이 깨져도 기본 화면으로 열림', (await state()).sound === 'true' && await page.locator('#step h2').isVisible());
+  await context.close();
+
+  const darkContext = await browser.newContext({ colorScheme: 'dark' });
+  const darkPage = await darkContext.newPage();
+  await darkPage.goto(`${BASE}lesson.html`, { waitUntil: 'domcontentloaded' });
+  await darkPage.click('#theme-toggle');
+  log('기기가 어두운 화면이면 첫 번째 누름에 바로 밝아짐', await darkPage.evaluate(() => document.documentElement.dataset.theme) === 'light');
+  await darkContext.close();
+}
+
 async function testLessonAiPanelFeatures(browser) {
   const page = await browser.newPage();
   const errors = [];
@@ -617,6 +651,7 @@ try {
   await testLessonFeatures(browser);
   await testAnswerFairnessAndAccess(browser);
   await testClassroomLayout(browser);
+  await testRememberedSettings(browser);
   await testLessonAiPanelFeatures(browser);
 } finally {
   await browser.close();

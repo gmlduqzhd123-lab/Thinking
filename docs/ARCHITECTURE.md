@@ -177,7 +177,8 @@ flowchart TD
 ### 2. 데이터 비저장 (No Storage)
 
 - 학생 데이터·투표 결과·AI 추론 결과를 `localStorage`, `IndexedDB`, 쿠키 등에 저장하지 않습니다.
-- 모든 상태는 JavaScript 메모리에만 존재하며 페이지를 닫으면 소멸합니다.
+- 모든 수업 상태는 JavaScript 메모리에만 존재하며 페이지를 닫으면 소멸합니다.
+- 기기에 남는 것은 화면 설정(`localStorage`의 `thinking-settings`)과 게시된 수업 화면 파일(`thinking-offline-<버전>` 캐시)뿐입니다. `src/service-worker.js`를 `scripts/stage-pages-lesson.mjs`가 `sw.js`로 만들며, 게시할 때마다 다시 만들어야 새 버전이 반영됩니다.
 
 ### 3. 개인정보 우선 (Privacy-First)
 
