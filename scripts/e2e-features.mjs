@@ -228,7 +228,7 @@ async function testLessonFeatures(browser) {
 
   await page.click('button[data-action="toggle-fair-cut"]');
   const fairCutText = await page.locator('#fair-cut-status').textContent();
-  log('고도화 #4: 실험 4 불공평 분할 vs 공평한 등분할 조건 실험 작동', fairCutText?.includes('등분할 성공') ?? false);
+  log('고도화 #4: 실험 4 불공평 분할 vs 공평한 등분할 조건 실험 작동', fairCutText?.includes('똑같이 나누기 성공') ?? false);
 
   await page.click('button[data-action="flag-all"]');
   const flagLineText = await page.locator('#flag-line-status').textContent();
@@ -289,7 +289,7 @@ async function testLessonFeatures(browser) {
   await page.click('button[data-duel-round="1"][data-duel-pick="left"]');
   await page.click('button[data-duel-round="2"][data-duel-pick="right"]');
   const duelBanner = await page.locator('.duel-score-banner').textContent();
-  log('재미 개선 #4 & 추가 개발 #4: 번개 미니게임 퍼펙트 클리어 및 3연속 콤보 작동', (duelBanner?.includes('3 / 3') && duelBanner?.includes('3연속')) ?? false, `"${duelBanner}"`);
+  log('재미 개선 #4 & 추가 개발 #4: 번개 미니게임 퍼펙트 클리어 및 3연속 콤보 작동', (duelBanner?.includes('3 / 3') && duelBanner?.includes('연속 정답: 3개')) ?? false, `"${duelBanner}"`);
   await page.click('button[data-action="duel-shuffle"]');
   const firstShuffleRound = await page.locator('.duel-round-row').first().textContent();
   await page.click('button[data-action="duel-shuffle"]');
@@ -314,7 +314,7 @@ async function testLessonFeatures(browser) {
   const reportVisible = await page.locator('.solo-report-card').isVisible();
   const journeySteps = await page.locator('.journey-step').count();
   const metacogText = await page.locator('#metacog-summary').textContent();
-  log('개선 #10 & 고도화 #5: 4단계 내 생각의 성장 카드 및 확신 온도 메타인지 리포트 표시', reportVisible && journeySteps === 3 && (metacogText?.includes('완전히 확신해요') ?? false));
+  log('개선 #10 & 고도화 #5: 4단계 내 생각의 성장 카드 및 확신 온도 메타인지 리포트 표시', reportVisible && journeySteps === 3 && (metacogText?.includes('확신해요') ?? false));
 
   await page.click('[data-fold-title="more"]');
   await page.click('button[data-bridge-pick="right"]');
@@ -874,6 +874,51 @@ async function testResultFold(browser) {
   log('4단계: 편지와 다음 차시는 접어 두고, 태블릿과 수업 화면은 한 화면에 들어옴', problems.length === 0, problems.join(', '));
 }
 
+// 학생 화면에는 3학년이 읽기 어려운 말을 쓰지 않는다 (선생님 도구 안쪽은 제외)
+async function testPlainWords(browser) {
+  const hard = ['브릿지', '마스터', '차시', '퍼펙트', '콤보', '랜덤', '라운드', '등분할', '불공평', '진분수', ' vs ', '비슷해요', '🥖'];
+  const page = await browser.newPage();
+  await page.goto(`${BASE}lesson.html`, { waitUntil: 'domcontentloaded' });
+  const found = new Set();
+  let chars = 0;
+  const scan = async label => {
+    const text = await page.evaluate(() => {
+      const labels = [...document.querySelectorAll('[aria-label]')].filter(e => e.checkVisibility()).map(e => e.getAttribute('aria-label'));
+      return [document.body.innerText, ...labels].join('\n');
+    });
+    chars += text.length;
+    hard.filter(w => text.includes(w)).forEach(w => found.add(`${label} "${w.trim()}"`));
+  };
+  const click = selector => page.locator(selector).first().click();
+  await click('[data-action="random-unit"]');
+  await scan('깜짝 분수');
+  await click('[data-unit-id="M01"]');
+  await click('[data-pick-poll="first"][data-pick-choice="B"]');
+  await click('[data-conf-poll="first"][data-conf-level="mid"]');
+  await scan('1단계');
+  await click('button[data-step-index="1"]');
+  await click('[data-explore-tab="all"]');
+  await scan('2단계');
+  for (const a of ['toggle-overlap', 'more', 'toggle-fair-cut', 'toggle-trap', 'toggle-reallife']) await click(`button[data-action="${a}"]`);
+  await scan('2단계 실험 뒤');
+  await click('button[data-step-index="2"]');
+  await click('[data-pick-poll="again"][data-pick-choice="A"]');
+  await click('[data-pick-poll="transfer"][data-pick-choice="B"]');
+  await click('[data-conf-poll="again"][data-conf-level="high"]');
+  await click('[data-fold-title="games"]');
+  await scan('3단계');
+  for (const [round, pick] of [[0, 'right'], [1, 'left'], [2, 'right']]) await click(`[data-duel-round="${round}"][data-duel-pick="${pick}"]`);
+  await scan('3단계 게임 뒤');
+  await click('button[data-step-index="3"]');
+  await click('[data-fold-title="more"]');
+  await click('[data-bridge-pick="right"]');
+  await scan('4단계');
+  const report = await page.locator('#metacog-summary').textContent();
+  const same = report.includes('조금 자신 있어요') && report.includes('확신해요!');
+  log('학생 화면: 어려운 말이 없고, 확신 온도는 고른 말 그대로 4단계에 나옴', found.size === 0 && chars > 3000 && same, [...found].join(', ') || report.trim());
+  await page.close();
+}
+
 async function testRememberedSettings(browser) {
   const context = await browser.newContext();
   const page = await context.newPage();
@@ -967,6 +1012,7 @@ try {
   await testBarsStacked(browser);
   await testExploreControls(browser);
   await testResultFold(browser);
+  await testPlainWords(browser);
   await testRememberedSettings(browser);
   await testLessonAiPanelFeatures(browser);
 } finally {
