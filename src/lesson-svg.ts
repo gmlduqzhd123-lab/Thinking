@@ -103,7 +103,7 @@ export function barFractionSvg(denominator: number, undividedPreview: boolean, c
     const previewPattern = ctx.patternMode
       ? `<line x1="14" y1="22" x2="586" y2="22" stroke="${stroke}" stroke-width="2" stroke-opacity="0.55" stroke-dasharray="6 4"/><line x1="14" y1="46" x2="586" y2="46" stroke="${stroke}" stroke-width="2" stroke-opacity="0.55" stroke-dasharray="2 5"/>`
       : '';
-    return `<figure class="fraction ${ctx.patternMode ? 'pattern-active' : ''}"><svg ${previewAttrs(ctx)} viewBox="0 0 600 70" aria-label="아직 자르지 않은 전체 길이가 같은 ${ctx.snackName} 모형 (${denominator}명이 똑같이 나눌 예정)"><rect x="0" y="10" width="600" height="48" rx="8" fill="${fill}" fill-opacity="0.22" stroke="${stroke}" stroke-width="3" stroke-dasharray="8 5"/>${previewPattern}<text x="300" y="39" text-anchor="middle" font-size="15" font-weight="800" fill="var(--lesson-bar-stroke, #153a69)">똑같은 ${ctx.snackName} 1개 · ✂️ 1/${denominator}은?</text></svg><figcaption><strong>1/${denominator}</strong> (${denominator}명 중 1조각)</figcaption></figure>`;
+    return `<figure class="fraction ${ctx.patternMode ? 'pattern-active' : ''}"><svg ${previewAttrs(ctx)} viewBox="0 0 600 70" aria-label="아직 자르지 않은 전체 길이가 같은 ${ctx.snackName} 모형 (${denominator}명이 똑같이 나눌 예정)"><rect x="0" y="10" width="600" height="48" rx="8" fill="${fill}" fill-opacity="0.22" stroke="${stroke}" stroke-width="3" stroke-dasharray="8 5"/>${previewPattern}</svg><figcaption>똑같은 ${ctx.snackName} 1개 ✂️ <strong>1/${denominator}</strong>은? (${denominator}명 중 1조각)</figcaption></figure>`;
   }
 
   const segments = fractionSegments(denominator);

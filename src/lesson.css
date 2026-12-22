@@ -299,6 +299,7 @@ nav { justify-content: space-between; }
 .fraction figcaption {
   font-size: 1rem;
   font-weight: 700;
+  word-break: keep-all;
 }
 
 /* ─── Buttons ────────────────────────────────────────────────── */
@@ -1595,6 +1596,13 @@ summary:focus-visible {
 .bridge-figure svg {
   width: 100%;
   height: auto;
+}
+
+.bar-note {
+  margin: 4px 0 8px;
+  font-size: 1rem;
+  font-weight: 700;
+  word-break: keep-all;
 }
 
 .flag-controls,
