@@ -57,22 +57,24 @@ export function circleFractionSvg(denominator: number, undividedPreview: boolean
   return `<figure class="fraction fraction-circle ${ctx.patternMode ? 'pattern-active' : ''}"><svg viewBox="0 0 160 160" role="img" aria-label="같은 크기의 전체를 ${denominator}등분하고 첫 한 조각을 칠한 분수 원형 모형, 1/${denominator}"><circle cx="${cx}" cy="${cy}" r="${r}" fill="${bg}" stroke="${stroke}" stroke-width="3"/><path d="${sectorPath}" fill="${fill}"/>${patternRing}<circle cx="${pepX}" cy="${pepY}" r="${denominator >= 9 ? 3.2 : 4.5}" fill="#d9381e" fill-opacity="0.85"/>${dividers}<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${stroke}" stroke-width="3"/></svg><figcaption><strong>1/${denominator}</strong> (${denominator}조각 중 1조각)</figcaption></figure>`;
 }
 
+// 수직선은 viewBox 없이 가로는 %, 세로는 em으로 그려 화면이 좁아져도 글씨가 본문 크기를 유지한다
+const LINE_START = 6;
+const LINE_WIDTH = 88;
+const LINE_STROKE = 'stroke="var(--lesson-bar-stroke, #153a69)"';
+const linePercent = (ratio: number): string => `${(LINE_START + LINE_WIDTH * ratio).toFixed(2)}%`;
+
 export function numberLineFractionSvg(denominator: number, patternMode: boolean): string {
-  const startX = 36;
-  const endX = 564;
-  const width = endX - startX;
-  const stepX = width / denominator;
-  const firstX = startX + stepX;
+  const firstX = linePercent(1 / denominator);
   const ticks = Array.from({ length: denominator + 1 }, (_, i) => {
-    const x = (startX + i * stepX).toFixed(2);
+    const x = linePercent(i / denominator);
     const isEnd = i === 0 || i === denominator;
-    return `<line x1="${x}" y1="${isEnd ? 22 : 28}" x2="${x}" y2="${isEnd ? 54 : 48}" stroke="var(--lesson-bar-stroke, #153a69)" stroke-width="${isEnd ? 3 : 2}"/>`;
+    return `<line x1="${x}" y1="${isEnd ? 1.4 : 1.8}em" x2="${x}" y2="${isEnd ? 3.2 : 2.8}em" ${LINE_STROKE} stroke-width="${isEnd ? 3 : 2}"/>`;
   }).join('');
   const patternTicks = patternMode
-    ? `<line x1="${startX}" y1="35" x2="${firstX.toFixed(2)}" y2="35" stroke="var(--lesson-bar-stroke, #153a69)" stroke-width="2" stroke-dasharray="4 3"/>`
+    ? `<line x1="${LINE_START}%" y1="2.1em" x2="${firstX}" y2="2.1em" ${LINE_STROKE} stroke-width="2" stroke-dasharray="4 3"/>`
     : '';
 
-  return `<figure class="fraction fraction-numberline ${patternMode ? 'pattern-active' : ''}"><svg viewBox="0 0 600 78" role="img" aria-label="0에서 1까지를 ${denominator}등분하고 첫 눈금을 표시한 수직선 모형, 1/${denominator}"><rect x="${startX}" y="31" width="${stepX.toFixed(2)}" height="14" rx="4" fill="var(--lesson-bar-fill, #ffca62)"/>${patternTicks}<line x1="${startX}" y1="38" x2="${endX}" y2="38" stroke="var(--lesson-bar-stroke, #153a69)" stroke-width="3"/>${ticks}<circle cx="${firstX.toFixed(2)}" cy="38" r="6" fill="#d9381e"/><text x="${startX}" y="70" text-anchor="middle" font-size="14" font-weight="700" fill="var(--lesson-bar-stroke, #153a69)">0</text><text x="${firstX.toFixed(2)}" y="18" text-anchor="middle" font-size="14" font-weight="700" fill="#d9381e">1/${denominator}</text><text x="${endX}" y="70" text-anchor="middle" font-size="14" font-weight="700" fill="var(--lesson-bar-stroke, #153a69)">1</text></svg><figcaption>0~1 수직선 <strong>1/${denominator}</strong></figcaption></figure>`;
+  return `<figure class="fraction fraction-numberline ${patternMode ? 'pattern-active' : ''}"><svg role="img" aria-label="0에서 1까지를 ${denominator}등분하고 첫 눈금을 표시한 수직선 모형, 1/${denominator}"><rect x="${LINE_START}%" y="1.9em" width="${(LINE_WIDTH / denominator).toFixed(2)}%" height="0.8em" rx="4" fill="var(--lesson-bar-fill, #ffca62)"/>${patternTicks}<line x1="${LINE_START}%" y1="2.3em" x2="${linePercent(1)}" y2="2.3em" ${LINE_STROKE} stroke-width="3"/>${ticks}<circle cx="${firstX}" cy="2.3em" r="0.35em" fill="#d9381e"/><text x="${LINE_START}%" y="4.3em">0</text><text x="${firstX}" y="1em" class="line-point">1/${denominator}</text><text x="${linePercent(1)}" y="4.3em">1</text></svg><figcaption>0~1 수직선 <strong>1/${denominator}</strong></figcaption></figure>`;
 }
 
 export function cupFractionSvg(denominator: number, patternMode: boolean): string {
@@ -124,20 +126,19 @@ export function barFractionSvg(denominator: number, undividedPreview: boolean, c
 }
 
 export function renderFlagNumberLineSvg(pinnedFlags: number[], flagDenoms: readonly number[]): string {
-  const startX = 44;
-  const endX = 556;
-  const width = endX - startX;
   const sorted = [...pinnedFlags].sort((a, b) => a - b);
-  const poleTops = [18, 30, 42];
-  const flagsSvg = sorted.map((d, idx) => {
-    const x = (startX + width / d).toFixed(2);
-    const poleTop = poleTops[idx % poleTops.length];
-    return `<g class="touchable-svg" tabindex="0" role="button" aria-label="1/${d} 깃발 토글" data-svg-flag="${d}"><line x1="${x}" y1="${poleTop}" x2="${x}" y2="56" stroke="#d9381e" stroke-width="2.2"/><circle cx="${x}" cy="56" r="4.5" fill="#d9381e"/><text x="${x}" y="${poleTop - 2}" text-anchor="middle" font-size="12" font-weight="800" fill="#d9381e">🚩1/${d}</text></g>`;
+  // 깃발 글씨는 깃대 오른쪽에 붙으므로, 0에 가까운(분모가 큰) 깃발일수록 높여야 옆 깃대와 겹치지 않는다
+  const rows = [...flagDenoms].sort((a, b) => b - a);
+  const lineY = rows.length * 1.2 + 0.8;
+  const flagsSvg = sorted.map(d => {
+    const x = linePercent(1 / d);
+    const top = rows.indexOf(d) * 1.2;
+    return `<g class="touchable-svg" tabindex="0" role="button" aria-label="1/${d} 깃발 토글" data-svg-flag="${d}"><line x1="${x}" y1="${(top + 0.2).toFixed(1)}em" x2="${x}" y2="${lineY}em" stroke="#d9381e" stroke-width="2.2"/><circle cx="${x}" cy="${lineY}em" r="0.3em" fill="#d9381e"/><text x="${x}" y="${(top + 1).toFixed(1)}em" class="line-point flag-label">🚩1/${d}</text></g>`;
   }).join('');
-  const tickHits = flagDenoms.map(d => {
-    const x = (startX + width / d).toFixed(2);
-    return `<circle class="svg-hit-slice" tabindex="0" role="button" aria-label="수직선 1/${d} 위치 깃발 꽂기" data-svg-flag="${d}" cx="${x}" cy="56" r="10" fill="transparent"/>`;
-  }).join('');
+  const tickHits = flagDenoms.map(d =>
+    `<circle class="svg-hit-slice" tabindex="0" role="button" aria-label="수직선 1/${d} 위치 깃발 꽂기" data-svg-flag="${d}" cx="${linePercent(1 / d)}" cy="${lineY}em" r="0.65em" fill="transparent"/>`
+  ).join('');
+  const ends = [0, 1].map(v => `<line x1="${linePercent(v)}" y1="${lineY - 0.8}em" x2="${linePercent(v)}" y2="${lineY + 0.8}em" ${LINE_STROKE} stroke-width="3"/>`).join('');
 
-  return `<figure class="flag-line-figure"><svg class="touchable-svg" viewBox="0 0 600 84" role="img" aria-label="0부터 1까지 수직선 위에 ${sorted.map(d => `1/${d}`).join(', ')} 깃발을 꽂아 위치를 비교한 모형"><line x1="${startX}" y1="56" x2="${endX}" y2="56" stroke="var(--lesson-bar-stroke, #153a69)" stroke-width="3.5"/><line x1="${startX}" y1="42" x2="${startX}" y2="68" stroke="var(--lesson-bar-stroke, #153a69)" stroke-width="3"/><line x1="${endX}" y1="42" x2="${endX}" y2="68" stroke="var(--lesson-bar-stroke, #153a69)" stroke-width="3"/>${flagsSvg}${tickHits}<text x="${startX}" y="80" text-anchor="middle" font-size="13" font-weight="800" fill="var(--lesson-bar-stroke, #153a69)">0</text><text x="${endX}" y="80" text-anchor="middle" font-size="13" font-weight="800" fill="var(--lesson-bar-stroke, #153a69)">1 (전체)</text></svg><figcaption>꽂힌 깃발(${sorted.length}개): <strong>${sorted.length > 0 ? sorted.map(d => `1/${d}`).join(' > ') : '없음'}</strong></figcaption></figure>`;
+  return `<figure class="flag-line-figure"><svg class="touchable-svg" role="img" aria-label="0부터 1까지 수직선 위에 ${sorted.map(d => `1/${d}`).join(', ')} 깃발을 꽂아 위치를 비교한 모형"><line x1="${LINE_START}%" y1="${lineY}em" x2="${linePercent(1)}" y2="${lineY}em" ${LINE_STROKE} stroke-width="3.5"/>${ends}${flagsSvg}${tickHits}<text x="${LINE_START}%" y="${lineY + 1.9}em">0</text><text x="${linePercent(1)}" dx="0.3em" y="${lineY + 1.9}em" class="line-whole">전체 1</text></svg><figcaption>꽂힌 깃발(${sorted.length}개): <strong>${sorted.length > 0 ? sorted.map(d => `1/${d}`).join(' > ') : '없음'}</strong></figcaption></figure>`;
 }
