@@ -131,7 +131,6 @@ let gamesOpen = false;
 let teacherToolsOpen = false;
 let fairCutAligned = false;
 let pinnedFlags: number[] = [2, 4];
-let exploreBaseDenominator = 3;
 let exploreDenominator = 5;
 let exploreMoved = false;
 let filledPieces = 1;
@@ -293,9 +292,7 @@ function resetSession(keepUnit = false, keepStamps = false, keepCustomPair = fal
   gamesOpen = false;
   fairCutAligned = false;
   pinnedFlags = [2, 4];
-  const [fA, fB] = activeDenominators().first;
-  exploreBaseDenominator = fA;
-  exploreDenominator = fB;
+  exploreDenominator = activeDenominators().first[1];
   exploreMoved = false;
   filledPieces = 1;
   duelRounds = DEFAULT_DUEL_ROUNDS.map(r => ({ ...r }));
@@ -661,7 +658,8 @@ function renderThinkPhase(): string {
     </div>`;
 }
 
-function renderExploreDynamicComparison(baseD: number): { barsHtml: string; badgeHtml: string; discoveryHtml: string } {
+function renderExploreDynamicComparison(): { barsHtml: string; badgeHtml: string; discoveryHtml: string } {
+  const baseD = activeDenominators().first[0];
   const cmpSymbol = baseD < exploreDenominator ? '>' : baseD > exploreDenominator ? '<' : '=';
   const cmpDesc = baseD < exploreDenominator
     ? `${baseD}등분 한 조각이 ${exploreDenominator}등분 한 조각보다 더 큽니다`
@@ -734,35 +732,26 @@ function syncExploreCompletionDOM() {
   if (nextBtn) nextBtn.classList.toggle('next-btn-ready', anyExpDone);
 }
 
-function updateExploreSliderDOM() {
+function updateExploreDOM() {
   filledPieces = Math.max(1, Math.min(exploreDenominator, filledPieces));
-  const { barsHtml, badgeHtml, discoveryHtml } = renderExploreDynamicComparison(exploreBaseDenominator);
+  const { barsHtml, badgeHtml, discoveryHtml } = renderExploreDynamicComparison();
 
   const barsEl = app.querySelector<HTMLElement>('#explore-exp2-bars');
   if (barsEl) barsEl.innerHTML = barsHtml;
 
-  const baseOutputEl = app.querySelector<HTMLElement>('#explore-base-output');
-  if (baseOutputEl) baseOutputEl.textContent = `기준 분수: 1/${exploreBaseDenominator} (${exploreBaseDenominator}등분)`;
-
-  const baseLessBtn = app.querySelector<HTMLButtonElement>('button[data-action="base-less"]');
-  if (baseLessBtn) baseLessBtn.disabled = exploreBaseDenominator <= DENOMINATOR_MIN;
-
-  const baseMoreBtn = app.querySelector<HTMLButtonElement>('button[data-action="base-more"]');
-  if (baseMoreBtn) baseMoreBtn.disabled = exploreBaseDenominator >= DENOMINATOR_MAX;
-
   const outputEl = app.querySelector<HTMLElement>('#explore-denom-output');
-  if (outputEl) outputEl.textContent = `${exploreDenominator}등분 (1/${exploreDenominator})`;
-
-  const sliderEl = app.querySelector<HTMLInputElement>('#explore-slider');
-  if (sliderEl && sliderEl.value !== String(exploreDenominator)) {
-    sliderEl.value = String(exploreDenominator);
-  }
+  if (outputEl) outputEl.textContent = `${exploreDenominator}명이 나눔 (1/${exploreDenominator})`;
 
   const lessBtn = app.querySelector<HTMLButtonElement>('button[data-action="less"]');
-  if (lessBtn) lessBtn.disabled = exploreDenominator <= DENOMINATOR_MIN;
-
   const moreBtn = app.querySelector<HTMLButtonElement>('button[data-action="more"]');
-  if (moreBtn) moreBtn.disabled = exploreDenominator >= DENOMINATOR_MAX;
+  if (lessBtn && moreBtn) {
+    const focused = document.activeElement;
+    lessBtn.disabled = exploreDenominator <= DENOMINATOR_MIN;
+    moreBtn.disabled = exploreDenominator >= DENOMINATOR_MAX;
+    // 끝까지 누르면 그 버튼이 꺼지므로, 키보드 위치를 반대쪽 버튼으로 넘긴다.
+    if (focused === moreBtn && moreBtn.disabled) lessBtn.focus();
+    if (focused === lessBtn && lessBtn.disabled) moreBtn.focus();
+  }
 
   app.querySelectorAll<HTMLButtonElement>('button[data-quick-denom]').forEach(btn => {
     const active = Number(btn.dataset.quickDenom) === exploreDenominator;
@@ -814,11 +803,11 @@ function renderExplorePhase(): string {
   const wA = 600 / firstA;
   const wB = 600 / firstB;
   const diffW = Math.max(0, wA - wB);
-  const { barsHtml, badgeHtml, discoveryHtml } = renderExploreDynamicComparison(exploreBaseDenominator);
+  const { barsHtml, badgeHtml, discoveryHtml } = renderExploreDynamicComparison();
 
   const quickDenomBtns = QUICK_DENOMS.map(d => {
     const active = exploreDenominator === d;
-    return `<button type="button" data-quick-denom="${d}" class="secondary-btn quick-denom-btn ${active ? 'quick-denom-active' : ''}" aria-pressed="${active}">👧 ${d}명 (1/${d})</button>`;
+    return `<button type="button" data-quick-denom="${d}" class="secondary-btn quick-denom-btn ${active ? 'quick-denom-active' : ''}" aria-pressed="${active}">${d}명</button>`;
   }).join('');
 
   const flagBtns = FLAG_DENOMS.map(d => {
@@ -856,26 +845,23 @@ function renderExplorePhase(): string {
       </div>` : ''}
     </section>
     <section class="experiment-box" aria-label="실험 2 나누는 조각 수 바꿔 보기">
-      <h3>🎚️ 실험 2 · 양쪽 분모(2~12등분) 자유 비교</h3>
-      <div class="visual-controls-bar">
-        <div class="visual-toolbar" role="group" aria-label="분수 모양 바꾸기"><button type="button" data-action="toggle-model" class="secondary-btn visual-btn" aria-pressed="${visualModel === 'circle'}">${visualModel === 'circle' ? '📏 막대 모양' : '🍕 원형 모양'}</button></div>
-        <div class="base-denom-controls" role="group" aria-label="위쪽 기준 분수 분모 조절">
-          <button type="button" data-action="base-less" class="secondary-btn" ${exploreBaseDenominator <= DENOMINATOR_MIN ? 'disabled' : ''} aria-label="기준 분모 줄이기">기준 −1</button>
-          <output id="explore-base-output" aria-live="polite">기준 분수: 1/${exploreBaseDenominator} (${exploreBaseDenominator}등분)</output>
-          <button type="button" data-action="base-more" class="secondary-btn" ${exploreBaseDenominator >= DENOMINATOR_MAX ? 'disabled' : ''} aria-label="기준 분모 늘리기">기준 ＋1</button>
-          <button type="button" data-action="toggle-pattern" class="secondary-btn" aria-pressed="${patternMode}">${patternMode ? '🎨 기본 색상' : '🎨 빗금 패턴'}</button>
+      <h3>🎚️ 실험 2 · 나누는 사람 수 바꿔 보기</h3>
+      <p class="people-lead">똑같은 ${snackName()}를 몇 명이 나눌까요?</p>
+      <div class="people-controls">
+        <div class="quick-denom-bar" role="group" aria-label="나누는 사람 수 고르기">${quickDenomBtns}</div>
+        <div class="people-step" role="group" aria-label="한 명씩 바꾸기">
+          <button type="button" data-action="less" ${exploreDenominator <= DENOMINATOR_MIN ? 'disabled' : ''} aria-label="한 명 줄이기">−</button>
+          <output id="explore-denom-output" aria-live="polite">${exploreDenominator}명이 나눔 (1/${exploreDenominator})</output>
+          <button type="button" data-action="more" ${exploreDenominator >= DENOMINATOR_MAX ? 'disabled' : ''} aria-label="한 명 늘리기">＋</button>
         </div>
       </div>
-      <div class="quick-denom-bar" role="group" aria-label="나누는 사람 수 빠른 선택">${quickDenomBtns}</div>
       <div id="explore-exp2-bars" class="bar-pair">${barsHtml}</div>
-      <div class="slider-experiment-controls">
-        <button type="button" data-action="less" ${exploreDenominator <= DENOMINATOR_MIN ? 'disabled' : ''} aria-label="등분 수 줄이기">−</button>
-        <input id="explore-slider" type="range" min="${DENOMINATOR_MIN}" max="${DENOMINATOR_MAX}" value="${exploreDenominator}" aria-label="나누는 조각 수 슬라이더">
-        <output id="explore-denom-output" aria-live="polite">${exploreDenominator}등분 (1/${exploreDenominator})</output>
-        <button type="button" data-action="more" ${exploreDenominator >= DENOMINATOR_MAX ? 'disabled' : ''} aria-label="등분 수 늘리기">＋</button>
-      </div>
       <p id="explore-cmp-badge" class="comparison-badge" aria-live="polite">${badgeHtml}</p>
       <div id="explore-discovery-2" aria-live="polite">${discoveryHtml}</div>
+      <div class="visual-toolbar" role="group" aria-label="그림 모양 바꾸기">
+        <button type="button" data-action="toggle-model" class="secondary-btn visual-btn" aria-pressed="${visualModel === 'circle'}">${visualModel === 'circle' ? '📏 막대 모양' : '🍕 원형 모양'}</button>
+        <button type="button" data-action="toggle-pattern" class="secondary-btn visual-btn" aria-pressed="${patternMode}">${patternMode ? '🎨 기본 색상' : '🎨 빗금 패턴'}</button>
+      </div>
     </section></div>` : ''}
     ${showConcept ? `<div class="exp-grid-2col">
       <section class="experiment-box" aria-label="실험 3 단위분수 조각 모아 전체 1 채우기">
@@ -1303,14 +1289,6 @@ app.addEventListener('click', event => {
 app.addEventListener('input', event => {
   const target = event.target as HTMLInputElement;
 
-  if (target.id === 'explore-slider') {
-    exploreDenominator = Number(target.value);
-    filledPieces = 1;
-    exploreMoved = true;
-    updateExploreSliderDOM();
-    return;
-  }
-
   if (target.id === 'participants' || target.dataset.participantsInput) {
     participantsRaw = target.value;
     const p = (target.dataset.participantsInput || 'first') as Poll;
@@ -1573,7 +1551,7 @@ app.addEventListener('click', async event => {
     filledPieces = 1;
     exploreMoved = true;
     playSound('click');
-    updateExploreSliderDOM();
+    updateExploreDOM();
     return;
   }
 
@@ -1684,7 +1662,6 @@ app.addEventListener('click', async event => {
     randomPairIdx++;
     resetSession(true, true);
     customPair = pair;
-    exploreBaseDenominator = pair[0];
     exploreDenominator = pair[1];
     playSound('click');
     render();
@@ -1819,13 +1796,6 @@ app.addEventListener('click', async event => {
     const p = (button.dataset.targetPoll || 'first') as Poll;
     classPollOpen[p] = true;
     render();
-  } else if (action === 'base-less' || action === 'base-more') {
-    exploreBaseDenominator = Math.max(
-      DENOMINATOR_MIN,
-      Math.min(DENOMINATOR_MAX, exploreBaseDenominator + (action === 'base-more' ? 1 : -1)),
-    );
-    exploreMoved = true;
-    updateExploreSliderDOM();
   } else if (action === 'less' || action === 'more') {
     exploreDenominator = Math.max(
       DENOMINATOR_MIN,
@@ -1833,7 +1803,7 @@ app.addEventListener('click', async event => {
     );
     filledPieces = 1;
     exploreMoved = true;
-    updateExploreSliderDOM();
+    updateExploreDOM();
   } else if (action === 'fill-piece-add') {
     filledPieces = Math.min(exploreDenominator, filledPieces + 1);
     if (filledPieces === exploreDenominator) playSound('fanfare');
@@ -1978,9 +1948,7 @@ try {
 } catch {
   // URL 파라미터 파싱 실패 시 무시
 }
-const [initA, initB] = activeDenominators().first;
-exploreBaseDenominator = initA;
-exploreDenominator = initB;
+exploreDenominator = activeDenominators().first[1];
 render();
 
 // 게시된 주소(/Thinking/)에서만 오프라인 열기를 준비한다. 실패해도 수업에는 영향이 없다.

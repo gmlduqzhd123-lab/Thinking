@@ -808,8 +808,7 @@ button[data-reason][aria-pressed="true"] {
 }
 
 .visual-controls-bar .visual-toolbar,
-.visual-controls-bar .spoiler-hint-row,
-.visual-controls-bar .base-denom-controls {
+.visual-controls-bar .spoiler-hint-row {
   margin: 0;
 }
 
@@ -866,29 +865,36 @@ button[data-reason][aria-pressed="true"] {
   margin: 6px 0 10px;
 }
 
-.slider-experiment-controls {
+.people-lead {
+  word-break: keep-all;
+  margin: 4px 0 6px;
+  font-weight: 700;
+}
+
+.people-controls {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
-  margin: 10px 0;
+  gap: 8px 20px;
+  margin-bottom: 10px;
 }
 
-.slider-experiment-controls button {
-  min-width: 48px;
+.people-step {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
 }
 
-.slider-experiment-controls input[type="range"] {
-  flex: 1 1 180px;
-  min-height: 44px;
-  accent-color: var(--lesson-accent-blue);
-  cursor: pointer;
-}
+.people-step button { flex: none; min-width: 48px; }
 
 #explore-denom-output {
   font-weight: 700;
-  min-width: 110px;
+  width: 8.5em;
   text-align: center;
+  word-break: keep-all;
 }
 
 .next-step-bar {
@@ -1088,15 +1094,16 @@ summary:focus-visible {
 }
 
 .quick-denom-bar {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  flex: 100 1 17rem;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 8px;
-  margin: 8px 0 10px;
 }
 
-.quick-denom-btn {
-  padding: 8px 12px;
-  font-size: 0.9rem;
+.quick-denom-btn { padding: 8px 0; white-space: nowrap; }
+
+@media (max-width: 380px) {
+  .quick-denom-bar { gap: 4px; }
 }
 
 .quick-denom-active {
@@ -1275,22 +1282,6 @@ summary:focus-visible {
   font-size: 0.9rem;
   font-weight: 700;
   color: var(--lesson-answer-border);
-}
-
-.base-denom-controls {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  margin: 8px 0;
-}
-
-#explore-base-output {
-  font-weight: 700;
-  padding: 6px 12px;
-  border-radius: 8px;
-  background: var(--lesson-surface);
-  border: 1px solid var(--lesson-border);
 }
 
 .whole-fill-figure {

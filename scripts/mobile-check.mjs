@@ -159,11 +159,10 @@ try {
     await page.click('button[data-reason="0"]');
     await page.screenshot({ path: `${SCREENSHOTS_DIR}/${vp.name}-lesson-first.png`, fullPage: true });
 
-    // 2단계: 직접 실험하기 (조각 포개기 + 등분 슬라이더)
+    // 2단계: 직접 실험하기 (조각 포개기 + 인원 바꾸기)
     await page.click('button[data-action="next"]');
     await page.click('button[data-action="toggle-overlap"]');
-    await page.locator('#explore-slider').fill('8');
-    await page.locator('#explore-slider').dispatchEvent('input');
+    await page.click('button[data-quick-denom="8"]');
     lessonHScroll ||= await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
     await page.screenshot({ path: `${SCREENSHOTS_DIR}/${vp.name}-lesson-inquiry3.png`, fullPage: true });
 

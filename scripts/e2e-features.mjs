@@ -203,27 +203,24 @@ async function testLessonFeatures(browser) {
   const allExpCount = await page.locator('.experiment-box').count();
   log('디자인 통합 개편: 2단계 실험 묶음 탭 필터(핵심 비교 2개 ↔ 전체 7개) 작동', coreExpCount === 2 && allExpCount === 7, `core=${coreExpCount}, all=${allExpCount}`);
 
-  // #5 & #6. 조각 포개어 차이 보기 + 양쪽 분모 자유 비교(#2) + 조각 모아 전체 1 채우기(#1) + 실생활 분수(#6)
+  // #5 & #6. 조각 포개어 차이 보기 + 나누는 사람 수 바꾸기(#2) + 조각 모아 전체 1 채우기(#1) + 실생활 분수(#6)
   await page.click('button[data-action="toggle-overlap"]');
   const overlapText = await page.locator('.overlap-comparison').textContent();
   log('재미 개선 #5: 실험 1 조각 포개어 길이 차이 강조 및 발견 1 표시', (overlapText?.includes('발견 1') && overlapText?.includes('더 길어요')) ?? false);
 
-  await page.click('button[data-action="base-more"]');
-  const baseOut = await page.locator('#explore-base-output').textContent();
-  log('추가 개발 #2: 실험 2 위쪽 기준 분수 분모 자유 조절 작동', baseOut?.includes('1/4') ?? false, `"${baseOut}"`);
-  await page.click('button[data-action="base-less"]');
-
   await page.click('button[data-quick-denom="8"]');
   const quickOutput = await page.locator('#explore-denom-output').textContent();
-  log('재미 개선 #5: 빠른 인원(8명) 원터치 비교 버튼 작동', quickOutput?.includes('8등분') ?? false);
+  log('재미 개선 #5: 빠른 인원(8명) 원터치 비교 버튼 작동', quickOutput?.includes('8명이 나눔') ?? false);
 
-  const slider = page.locator('#explore-slider');
-  await slider.focus();
-  await slider.fill('12');
-  await slider.dispatchEvent('input');
-  const sliderStillFocused = await page.evaluate(() => document.activeElement?.id === 'explore-slider');
+  await page.locator('button[data-action="more"]').focus();
+  for (let i = 0; i < 4; i++) await page.keyboard.press('Enter');
+  const atEnd = await page.evaluate(() => ({
+    out: document.querySelector('#explore-denom-output').textContent,
+    focus: document.activeElement?.dataset.action,
+    top: document.querySelector('#explore-exp2-bars svg').getAttribute('aria-label'),
+  }));
   const expText = await page.locator('#step').textContent();
-  log('개선 #7·#8: 실험 2 등분 슬라이더 조작 즉시 원리(발견 2) 표시 및 포커스 유지', (expText?.includes('발견 2') ?? false) && sliderStillFocused);
+  log('개선 #7·#8: 실험 2 한 명씩 늘리기로 12명까지, 발견 2 표시, 위쪽 막대 1/3 고정, 키보드 위치 유지', (expText?.includes('발견 2') ?? false) && atEnd.out.includes('12명') && atEnd.focus === 'less' && atEnd.top.includes('1/3'), JSON.stringify(atEnd));
 
   await page.click('button[data-action="fill-piece-full"]');
   const fillWholeText = await page.locator('#fill-whole-status').textContent();
@@ -790,6 +787,47 @@ async function testBarsStacked(browser) {
   log('막대·수직선: 모든 화면에서 왼쪽 끝을 맞춰 위아래로 놓고, 수업 화면은 스크롤 없음', problems.length === 0, problems.join(', '));
 }
 
+// 실험 2는 인원 버튼과 −/＋만 막대 바로 위에 두고, 휴대폰에서도 비교 결과까지 한 화면에 보여야 한다
+async function testExploreControls(browser) {
+  const cases = [[320, 720, 'large'], [390, 664, ''], [820, 1180, ''], [1280, 720, ''], [1920, 1080, 'board']];
+  const problems = (await Promise.all(cases.map(async ([width, height, mode]) => {
+    const context = await browser.newContext({ viewport: { width, height } });
+    const page = await context.newPage();
+    await page.goto(`${BASE}lesson.html${mode === 'large' ? '?scale=large' : ''}`, { waitUntil: 'domcontentloaded' });
+    if (mode === 'board') await page.click('#board-toggle');
+    await page.click('button[data-unit-id="M03"]');
+    await page.click('button[data-step-index="1"]');
+    const bad = await page.evaluate(isPhone => {
+      const box = document.querySelector('[aria-label^="실험 2"]');
+      const rect = s => box.querySelector(s).getBoundingClientRect();
+      const buttons = [...box.querySelectorAll('button')];
+      const out = [];
+      if (box.querySelector('input')) out.push('슬라이더 남음');
+      if (buttons.length !== 9) out.push(`버튼 ${buttons.length}개`);
+      if (!box.querySelector('.people-lead').textContent.includes('색테이프를')) out.push('주제 이름 다름');
+      if (rect('.people-controls').bottom > rect('#explore-exp2-bars').top) out.push('버튼이 막대 위에 없음');
+      if (rect('.visual-toolbar').top < rect('#explore-cmp-badge').bottom) out.push('모양 버튼이 비교 결과보다 위에 있음');
+      for (const b of buttons) {
+        const r = b.getBoundingClientRect();
+        if (r.width < 44 || r.height < 44) out.push(`${b.textContent} 버튼 ${Math.round(r.width)}×${Math.round(r.height)}`);
+        if (b.scrollWidth > b.clientWidth) out.push(`${b.textContent} 글씨 넘침`);
+        const range = document.createRange();
+        range.selectNodeContents(b);
+        if (b.dataset.quickDenom && new Set([...range.getClientRects()].map(c => Math.round(c.top))).size > 1) out.push(`${b.textContent} 글씨 두 줄`);
+        if (r.right > box.getBoundingClientRect().right - 8) out.push(`${b.textContent} 버튼이 칸 밖으로 나감`);
+      }
+      if (new Set([...box.querySelectorAll('[data-quick-denom]')].map(b => Math.round(b.getBoundingClientRect().top))).size !== 1) out.push('인원 버튼이 여러 줄');
+      const span = Math.round(rect('#explore-cmp-badge').bottom - box.getBoundingClientRect().top);
+      if (isPhone && span > innerHeight) out.push(`비교 결과까지 ${span}px`);
+      if (document.documentElement.scrollWidth > innerWidth) out.push('가로 넘침');
+      return out;
+    }, width === 390);
+    await context.close();
+    return bad.map(b => `${width}px ${b}`);
+  }))).flat();
+  log('2단계 실험 2: 인원 버튼과 −/＋만 막대 바로 위에 있고 비교 결과까지 한 화면에 보임', problems.length === 0, problems.join(', '));
+}
+
 async function testRememberedSettings(browser) {
   const context = await browser.newContext();
   const page = await context.newPage();
@@ -881,6 +919,7 @@ try {
   await testNumberLineText(browser);
   await testThinkOrder(browser);
   await testBarsStacked(browser);
+  await testExploreControls(browser);
   await testRememberedSettings(browser);
   await testLessonAiPanelFeatures(browser);
 } finally {
