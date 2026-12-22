@@ -664,6 +664,58 @@ async function testBarTextSize(browser) {
   await context.close();
 }
 
+// 수직선 글씨는 눈금 자리에 있어야 하므로 그림 안에 두되, 화면이 좁아져도 줄거나 겹치지 않아야 한다
+async function testNumberLineText(browser) {
+  const cases = [[320, 'light'], [390, 'dark'], [820, 'light'], [1280, 'dark']];
+  const results = await Promise.all(cases.map(async ([width, colorScheme]) => {
+    const context = await browser.newContext({ viewport: { width, height: 844 }, colorScheme });
+    const page = await context.newPage();
+    await page.goto(`${BASE}lesson.html`, { waitUntil: 'domcontentloaded' });
+    const measure = selector => page.evaluate(sel => {
+      const rgb = c => c.match(/[\d.]+/g).map(Number);
+      const lum = c => rgb(c).slice(0, 3).map(v => v / 255).map(v => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((t, v, i) => t + v * [0.2126, 0.7152, 0.0722][i], 0);
+      const hit = (a, b) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 4 && b.top < a.bottom - 4;
+      const bad = [];
+      let count = 0;
+      for (const svg of document.querySelectorAll(sel)) {
+        const frame = svg.getBoundingClientRect();
+        let bgEl = svg;
+        while (bgEl.parentElement && rgb(getComputedStyle(bgEl).backgroundColor)[3] === 0) bgEl = bgEl.parentElement;
+        const bg = lum(getComputedStyle(bgEl).backgroundColor);
+        const texts = [...svg.querySelectorAll('text')].map(t => ({ t, name: t.textContent, box: t.getBoundingClientRect() }));
+        const poles = [...svg.querySelectorAll('g line')].map(l => ({ l, box: l.getBoundingClientRect() }));
+        for (const [i, { t, name, box }] of texts.entries()) {
+          count += 1;
+          const size = parseFloat(getComputedStyle(t).fontSize) * svg.getScreenCTM().a;
+          const fg = lum(getComputedStyle(t).fill);
+          const contrast = (Math.max(fg, bg) + 0.05) / (Math.min(fg, bg) + 0.05);
+          if (size < 15.9) bad.push(`${name} ${size.toFixed(1)}px`);
+          if (contrast < 4.5) bad.push(`${name} 명암비 ${contrast.toFixed(1)}`);
+          if (box.left < frame.left - 1 || box.right > frame.right + 1) bad.push(`${name} 잘림`);
+          for (const other of texts.slice(i + 1)) if (hit(box, other.box)) bad.push(`${name}·${other.name} 겹침`);
+          for (const { l, box: p } of poles) if (l.parentElement !== t.parentElement && p.left > box.left && p.right < box.right && p.top < box.bottom - 4 && p.bottom > box.top + 4) bad.push(`${name} 깃대 겹침`);
+        }
+      }
+      return { count, bad };
+    }, selector);
+    await page.click('button[data-step-index="1"]');
+    await page.click('button[data-explore-tab="life"]');
+    await page.click('button[data-action="flag-all"]');
+    const flags = await measure('.flag-line-figure svg');
+    await page.click('.flag-line-figure g[data-svg-flag="3"] text');
+    const tapped = await page.locator('.flag-line-figure g[data-svg-flag]').count();
+    await page.click('button[data-step-index="2"]');
+    await page.click('button[data-pick-poll="transfer"][data-pick-choice="B"]');
+    await page.click('button[data-action="toggle-numberline"]');
+    const lines = await measure('.fraction-numberline svg');
+    await context.close();
+    return { count: flags.count + lines.count, tapped, bad: [...flags.bad, ...lines.bad].map(b => `${width}px ${b}`) };
+  }));
+  const bad = results.flatMap(r => r.bad);
+  log('수직선 글씨: 모든 화면에서 16px 이상·겹침과 잘림 없음·명암비 4.5 이상', results.every(r => r.count === 13) && bad.length === 0, `${results.map(r => r.count).join('/')}개 확인${bad.length ? `, 문제 ${bad.length}개: ${bad.join(', ')}` : ''}`);
+  log('수직선 깃발 그림을 직접 눌러 빼기 작동', results.every(r => r.tapped === 4), results.map(r => r.tapped).join('/'));
+}
+
 async function testRememberedSettings(browser) {
   const context = await browser.newContext();
   const page = await context.newPage();
@@ -752,6 +804,7 @@ try {
   await testClassroomLayout(browser);
   await testHoverContrast(browser);
   await testBarTextSize(browser);
+  await testNumberLineText(browser);
   await testRememberedSettings(browser);
   await testLessonAiPanelFeatures(browser);
 } finally {

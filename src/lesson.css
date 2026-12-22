@@ -18,6 +18,7 @@
   --lesson-answer-bg: #edf4fb;
   --lesson-answer-border: #315d8e;
   --lesson-error: #a3241d;
+  --lesson-line-point: #c62f17;
   --lesson-step-border: #ced9e5;
   --lesson-step-text: #637c99;
   --lesson-step-done-bg: #194f87;
@@ -73,6 +74,7 @@
     --lesson-answer-bg: #1a2d3f;
     --lesson-answer-border: #3d7ab5;
     --lesson-error: #ef5350;
+    --lesson-line-point: #ff8a75;
     --lesson-step-border: #2d3d52;
     --lesson-step-text: #8da1b5;
     --lesson-step-done-bg: #2666a3;
@@ -117,6 +119,7 @@
     --lesson-answer-bg: #1a2d3f;
     --lesson-answer-border: #3d7ab5;
     --lesson-error: #ef5350;
+    --lesson-line-point: #ff8a75;
     --lesson-step-border: #2d3d52;
     --lesson-step-text: #8da1b5;
     --lesson-step-done-bg: #2666a3;
@@ -159,6 +162,7 @@
   --lesson-answer-bg: #edf4fb;
   --lesson-answer-border: #315d8e;
   --lesson-error: #a3241d;
+  --lesson-line-point: #c62f17;
   --lesson-step-border: #ced9e5;
   --lesson-step-text: #637c99;
   --lesson-step-done-bg: #194f87;
@@ -1592,11 +1596,32 @@ summary:focus-visible {
 }
 
 .fair-cut-figure svg,
-.flag-line-figure svg,
 .bridge-figure svg {
   width: 100%;
   height: auto;
 }
+
+.fraction-numberline svg,
+.flag-line-figure svg {
+  width: 100%;
+  height: 4.7em;
+  max-height: none;
+  font-size: 1rem;
+}
+
+.flag-line-figure svg { height: 9.2em; }
+
+.fraction-numberline text,
+.flag-line-figure text {
+  font-weight: 800;
+  text-anchor: middle;
+  fill: var(--lesson-bar-stroke, #153a69);
+}
+
+.fraction-numberline .line-point,
+.flag-line-figure .line-point { fill: var(--lesson-line-point, #c62f17); }
+.flag-line-figure .flag-label { text-anchor: start; }
+.flag-line-figure .line-whole { text-anchor: end; }
 
 .bar-note {
   margin: 4px 0 8px;
