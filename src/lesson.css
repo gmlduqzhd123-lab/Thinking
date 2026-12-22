@@ -60,7 +60,7 @@
     --lesson-text: #e0e6ed;
     --lesson-text-muted: #8da1b5;
     --lesson-accent-blue: #2b7cc9;
-    --lesson-accent-blue-hover: #3a94e0;
+    --lesson-accent-blue-hover: #2670b3;
     --lesson-accent-gold: #f0b429;
     --lesson-accent-gold-dark: #d49a20;
     --lesson-border: #2d3d52;
@@ -104,7 +104,7 @@
     --lesson-text: #e0e6ed;
     --lesson-text-muted: #8da1b5;
     --lesson-accent-blue: #2b7cc9;
-    --lesson-accent-blue-hover: #3a94e0;
+    --lesson-accent-blue-hover: #2670b3;
     --lesson-accent-gold: #f0b429;
     --lesson-accent-gold-dark: #d49a20;
     --lesson-border: #2d3d52;
@@ -451,6 +451,13 @@ footer { color: var(--lesson-text-muted); padding: 12px; }
   margin: 8px 0 4px;
 }
 
+/* 모양 바꾸기 버튼 줄과 높이를 맞춰, 답을 골라도 화면이 덜 움직이게 한다. */
+.transfer-note {
+  align-items: center;
+  min-height: 44px;
+  font-weight: 700;
+}
+
 .visual-btn {
   font-size: 0.9rem;
   padding: 8px 14px;
@@ -632,7 +639,7 @@ button[data-reason][aria-pressed="true"] {
   font-weight: 700;
 }
 
-.solo-choice-btn:hover {
+.solo-choice-btn:hover:not(:disabled) {
   background: var(--lesson-secondary-hover);
 }
 

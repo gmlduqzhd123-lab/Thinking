@@ -8,7 +8,13 @@ export interface SvgThemeContext {
   colors: { fill: string; bg: string; stroke: string };
   patternMode: boolean;
   visualModel: VisualModel;
+  /** 자르지 않은 모형을 눌러도 눈금이 열리지 않게 한다(3단계 응용 문제). */
+  previewLocked?: boolean;
 }
+
+const previewAttrs = (ctx: SvgThemeContext) => ctx.previewLocked
+  ? 'role="img"'
+  : 'data-svg-action="toggle-spoiler" tabindex="0" role="button" class="touchable-svg"';
 
 export function miniFracSvg(denom: number): string {
   const w = Math.max(4, Math.round(34 / denom));
@@ -25,7 +31,7 @@ export function circleFractionSvg(denominator: number, undividedPreview: boolean
     const previewPattern = ctx.patternMode
       ? `<circle cx="${cx}" cy="${cy}" r="${r - 14}" fill="none" stroke="${stroke}" stroke-width="2" stroke-dasharray="4 4"/>`
       : '';
-    return `<figure class="fraction fraction-circle ${ctx.patternMode ? 'pattern-active' : ''}"><svg data-svg-action="toggle-spoiler" tabindex="0" role="button" class="touchable-svg" viewBox="0 0 160 160" aria-label="아직 자르지 않은 전체 크기가 같은 간식 모형 (${denominator}명이 똑같이 나눌 예정)"><circle cx="${cx}" cy="${cy}" r="${r}" fill="${fill}" fill-opacity="0.28" stroke="${stroke}" stroke-width="3" stroke-dasharray="6 4"/><circle cx="${cx}" cy="${cy}" r="${r - 8}" fill="none" stroke="${stroke}" stroke-width="1.2" stroke-opacity="0.4"/>${previewPattern}<text x="${cx}" y="${cy - 4}" text-anchor="middle" font-size="14" font-weight="800" fill="var(--lesson-bar-stroke, #153a69)">똑같은 전체 1</text><text x="${cx}" y="${cy + 16}" text-anchor="middle" font-size="13" font-weight="700" fill="#d9381e">✂️ 1/${denominator}은?</text></svg><figcaption><strong>1/${denominator}</strong> (${denominator}명 중 1조각)</figcaption></figure>`;
+    return `<figure class="fraction fraction-circle ${ctx.patternMode ? 'pattern-active' : ''}"><svg ${previewAttrs(ctx)} viewBox="0 0 160 160" aria-label="아직 자르지 않은 전체 크기가 같은 간식 모형 (${denominator}명이 똑같이 나눌 예정)"><circle cx="${cx}" cy="${cy}" r="${r}" fill="${fill}" fill-opacity="0.28" stroke="${stroke}" stroke-width="3" stroke-dasharray="6 4"/><circle cx="${cx}" cy="${cy}" r="${r - 8}" fill="none" stroke="${stroke}" stroke-width="1.2" stroke-opacity="0.4"/>${previewPattern}<text x="${cx}" y="${cy - 4}" text-anchor="middle" font-size="14" font-weight="800" fill="var(--lesson-bar-stroke, #153a69)">똑같은 전체 1</text><text x="${cx}" y="${cy + 16}" text-anchor="middle" font-size="13" font-weight="700" fill="#d9381e">✂️ 1/${denominator}은?</text></svg><figcaption><strong>1/${denominator}</strong> (${denominator}명 중 1조각)</figcaption></figure>`;
   }
 
   const angleStep = (2 * Math.PI) / denominator;
@@ -97,7 +103,7 @@ export function barFractionSvg(denominator: number, undividedPreview: boolean, c
     const previewPattern = ctx.patternMode
       ? `<line x1="14" y1="22" x2="586" y2="22" stroke="${stroke}" stroke-width="2" stroke-opacity="0.55" stroke-dasharray="6 4"/><line x1="14" y1="46" x2="586" y2="46" stroke="${stroke}" stroke-width="2" stroke-opacity="0.55" stroke-dasharray="2 5"/>`
       : '';
-    return `<figure class="fraction ${ctx.patternMode ? 'pattern-active' : ''}"><svg data-svg-action="toggle-spoiler" tabindex="0" role="button" class="touchable-svg" viewBox="0 0 600 70" aria-label="아직 자르지 않은 전체 길이가 같은 ${ctx.snackName} 모형 (${denominator}명이 똑같이 나눌 예정)"><rect x="0" y="10" width="600" height="48" rx="8" fill="${fill}" fill-opacity="0.22" stroke="${stroke}" stroke-width="3" stroke-dasharray="8 5"/>${previewPattern}<text x="300" y="39" text-anchor="middle" font-size="15" font-weight="800" fill="var(--lesson-bar-stroke, #153a69)">똑같은 ${ctx.snackName} 1개 · ✂️ 1/${denominator}은?</text></svg><figcaption><strong>1/${denominator}</strong> (${denominator}명 중 1조각)</figcaption></figure>`;
+    return `<figure class="fraction ${ctx.patternMode ? 'pattern-active' : ''}"><svg ${previewAttrs(ctx)} viewBox="0 0 600 70" aria-label="아직 자르지 않은 전체 길이가 같은 ${ctx.snackName} 모형 (${denominator}명이 똑같이 나눌 예정)"><rect x="0" y="10" width="600" height="48" rx="8" fill="${fill}" fill-opacity="0.22" stroke="${stroke}" stroke-width="3" stroke-dasharray="8 5"/>${previewPattern}<text x="300" y="39" text-anchor="middle" font-size="15" font-weight="800" fill="var(--lesson-bar-stroke, #153a69)">똑같은 ${ctx.snackName} 1개 · ✂️ 1/${denominator}은?</text></svg><figcaption><strong>1/${denominator}</strong> (${denominator}명 중 1조각)</figcaption></figure>`;
   }
 
   const segments = fractionSegments(denominator);
