@@ -151,7 +151,8 @@ try {
         return { text: b.textContent?.trim().slice(0, 20), w: rect.width, h: rect.height };
       })
     );
-    const lessonSmallButtons = lessonButtons.filter(b => b.h < 44);
+    // 높이 0은 이 화면 크기에서 숨긴 버튼(휴대폰의 수업 화면 버튼)이라 터치 대상이 아니다.
+    const lessonSmallButtons = lessonButtons.filter(b => b.h > 0 && b.h < 44);
     console.log(`  수업 버튼: ${lessonButtons.length}개, 높이 44px 미달: ${lessonSmallButtons.length}`);
 
     await page.click('button[data-pick-poll="first"][data-pick-choice="B"]');
@@ -170,6 +171,7 @@ try {
     await page.click('button[data-action="next"]');
     await page.click('button[data-pick-poll="again"][data-pick-choice="A"]');
     await page.click('button[data-pick-poll="transfer"][data-pick-choice="B"]');
+    await page.click('[data-fold-title="games"]');
     await page.click('button[data-duel-round="0"][data-duel-pick="right"]');
     lessonHScroll ||= await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
     await page.screenshot({ path: `${SCREENSHOTS_DIR}/${vp.name}-lesson-preview.png`, fullPage: true });

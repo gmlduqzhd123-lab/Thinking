@@ -156,7 +156,8 @@ async function testLessonFeatures(browser) {
   await page.click('button[data-action="toggle-pattern"]');
   await page.click('button[data-action="toggle-spoiler"]');
 
-  // 고도화 #7: 30초 짝 토론 벨 & 발표 모둠 뽑기 작동
+  // 고도화 #7: 30초 짝 토론 벨 & 발표 모둠 뽑기 작동 (접힌 '선생님 도구'를 먼저 연다)
+  await page.click('[data-fold-title="tools"]');
   await page.click('button[data-action="talk-bell"]');
   const bellText = await page.locator('#talk-bell-btn').textContent();
   await page.click('button[data-action="pick-group"]');
@@ -270,6 +271,7 @@ async function testLessonFeatures(browser) {
   log('응용 문제 주스 컵 모형 전환 작동', (await page.locator('.fraction-cup').count()) === 2);
   await page.click('button[data-pick-poll="transfer"][data-pick-choice="B"]');
 
+  await page.click('[data-fold-title="games"]');
   // 3연속 번개 미니게임 클리어 & 연속 정답 콤보 & 새 랜덤 문제 뽑기 확인
   await page.click('button[data-duel-round="0"][data-duel-pick="right"]');
   await page.click('button[data-duel-round="0"][data-duel-pick="right"]'); // 중복 클릭 시 콤보 중복 증가 방지 검증
@@ -329,8 +331,11 @@ async function testLessonFeatures(browser) {
   log('재미 개선 #9: 다음 이야기 도전하기 버튼으로 즉시 다음 주제(1/4 vs 1/7) 시작', nextUnitH2?.includes('1/4과 1/7') ?? false);
 
   // 제로클러터 10대 전략 추가 검증 (미니 분수 아이콘, 수업 QR 모달, 깜짝 분수 뽑기, SVG 직접 터치, 1:1 대결 모드, 프리젠터 리모컨 키)
-  const miniFracCount = await page.locator('.mini-frac-svg').count();
-  log('제로클러터 전략 #6: 보기 버튼(A·B) 내부 인라인 미니 분수 아이콘(.mini-frac-svg) 표시', miniFracCount === 2, `${miniFracCount}개`);
+  const miniFracHidden = await page.locator('.mini-frac-svg').count();
+  await page.click('button[data-action="toggle-spoiler"]');
+  const miniFracHint = await page.locator('.mini-frac-svg').count();
+  await page.click('button[data-action="toggle-spoiler"]');
+  log('1단계 보기 버튼 미니 막대: 기본은 숨김(정답 노출 방지), 눈금 힌트를 켤 때만 표시', miniFracHidden === 0 && miniFracHint === 2, `${miniFracHidden}개 → ${miniFracHint}개`);
 
   await page.click('#qr-share-btn');
   const qrVisible = await page.locator('#qr-modal-box').isVisible();
@@ -354,6 +359,7 @@ async function testLessonFeatures(browser) {
   const afterPgDnH2 = await page.locator('#step h2').textContent();
   log('제로클러터 전략 #9: 무선 프리젠터 PageDown 키로 다음 단계(② 직접 실험하기) 즉시 이동', afterPgDnH2?.includes('② 직접 실험하기') ?? false);
 
+  await page.click('button[data-explore-tab="concept"]');
   await page.locator('[data-fill-slice="3"]').focus();
   await page.keyboard.press('Enter');
   const fillAfterSliceTouch = await page.locator('#fill-whole-status').textContent();
@@ -364,6 +370,7 @@ async function testLessonFeatures(browser) {
   log('제로클러터 전략 #1·#7 & 추가보완 #3·#6: SVG 키보드(Enter)/터치 조작 및 실험 탭 완료(✅) 배지 실시간 동기화', (fillAfterSliceTouch?.includes('3/') ?? false) && (conceptTabDone?.includes('✅') ?? false), `탭="${conceptTabBeforeFull?.trim()} -> ${conceptTabDone?.trim()}"`);
 
   await page.keyboard.press('PageDown');
+  await page.click('[data-fold-title="games"]');
   await page.click('#duel-battle-toggle');
   const battleRoundCount = await page.locator('.duel-round-row').count();
   await page.click('button[data-duel-round="0"][data-duel-pick="right"]');
@@ -378,6 +385,182 @@ async function testLessonFeatures(browser) {
   log('추가보완 #4: 3단계 분수 기차 & 숨은 분모 추리 새 퍼즐 뽑기 작동', shuffledMysteryEq?.includes('1/6') ?? false, `"${shuffledMysteryEq?.trim()}"`);
 
   log('수업 JS 에러 없음', errors.length === 0, errors.length > 0 ? errors.join('; ') : '');
+
+  await page.close();
+}
+
+/** PDF 페이지 수 (Chromium 출력의 페이지 객체 수). */
+async function printedPages(page) {
+  const pdf = (await page.pdf({ preferCSSPageSize: true, printBackground: true })).toString('latin1');
+  return (pdf.match(/\/Type\s*\/Page\b(?!s)/g) || []).length;
+}
+
+async function testAnswerFairnessAndAccess(browser) {
+  const page = await browser.newPage({ reducedMotion: 'reduce' });
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  const activeInfo = () => page.evaluate(() => {
+    const el = document.activeElement;
+    return { tag: el.tagName, choice: el.dataset.pickChoice ?? '', poll: el.dataset.pickPoll ?? '', text: el.textContent.trim().slice(0, 30) };
+  });
+  const stampTitle = () => page.locator('.stamp-tour-board h3').textContent();
+  await page.goto(`${BASE}lesson.html`, { waitUntil: 'domcontentloaded' });
+
+  // 답 없이 넘기기만 하면 스탬프·색종이 없음, 다음 이야기는 다른 이야기로
+  for (let i = 0; i < 3; i++) await page.click('button[data-action="next"]');
+  const emptyTitle = await stampTitle();
+  log('스탬프: 답하지 않으면 획득 안 됨·색종이 없음', (emptyTitle?.includes('0 / 3') ?? false) && (await page.locator('#confetti-burst').count()) === 0, `"${emptyTitle}"`);
+  const ruleLabels = await page.locator('.rule-word-cards button').allTextContents();
+  log('4단계 규칙 보기: 정답에만 붙은 느낌표 힌트 없음', ruleLabels.length === 3 && ruleLabels.every(t => !t.includes('!')), ruleLabels.join(' / '));
+  const pagesEmpty = await printedPages(page);
+  await page.emulateMedia({ media: 'print' });
+  const letterLine = await page.locator('.letter-print-line').isVisible();
+  await page.emulateMedia({ media: null });
+  log('인쇄: 답하지 않은 상태 A4 1쪽·편지 쓰는 줄 표시', pagesEmpty === 1 && letterLine, `${pagesEmpty}쪽`);
+  const visited = [];
+  for (let u = 0; u < 3; u++) {
+    await page.click('button[data-action="next-unit"]');
+    visited.push(await page.locator('.unit-card-active').getAttribute('data-unit-id'));
+    for (let i = 0; i < 3; i++) await page.click('button[data-action="next"]');
+  }
+  log('스탬프 없이 다음 이야기를 눌러도 세 이야기를 차례로 순환', visited.join() === 'M02,M03,M01', visited.join(' → '));
+
+  // 한 문제만 답하면 미획득, 두 문제 모두 답하면 획득
+  await page.click('button[data-action="back"]');
+  await page.click('button[data-pick-poll="again"][data-pick-choice="A"]');
+  await page.click('button[data-action="next"]');
+  const halfTitle = await stampTitle();
+  await page.click('button[data-action="back"]');
+  await page.click('button[data-pick-poll="transfer"][data-pick-choice="D"]');
+  await page.click('button[data-action="next"]');
+  const fullTitle = await stampTitle();
+  log('스탬프: 재선택과 응용 문제에 모두 답해야 획득', (halfTitle?.includes('0 / 3') ?? false) && (fullTitle?.includes('1 / 3') ?? false), `"${halfTitle}" → "${fullTitle}"`);
+  const motion = await page.evaluate(() => getComputedStyle(document.querySelector('#confetti-burst')).animationName);
+  log('동작 줄이기 설정 시 색종이 움직임 없음', motion === 'none', motion);
+
+  // 내용이 가장 많은 상태(학급 집계·모든 답변)와 화면 설정별 인쇄
+  await page.click('button[data-step-index="0"]');
+  await page.click('[data-fold-title="tools"]');
+  for (const [poll, step] of [['first', 0], ['again', 2], ['transfer', 2]]) {
+    await page.click(`button[data-step-index="${step}"]`);
+    await page.locator(`[data-poll-details="${poll}"]`).evaluate(el => { el.open = true; });
+    await page.click(`button[data-action="fill-sample"][data-target-poll="${poll}"]`);
+  }
+  await page.click('button[data-step-index="3"]');
+  await page.click('button[data-rule-choice="smaller"]');
+  await page.click('button[data-letter-choice="correct"]');
+  await page.click('button[data-bridge-pick="right"]');
+  const pages = { full: await printedPages(page) };
+  await page.click('#scale-toggle');
+  pages.large = await printedPages(page);
+  await page.click('#theme-toggle');
+  pages.largeDark = await printedPages(page);
+  log('인쇄: 내용이 가장 많은 상태·큰글씨·다크 모드 모두 A4 1쪽', Object.values(pages).every(n => n === 1), JSON.stringify(pages));
+
+  // 학급 거수 기록만으로도 답한 것으로 인정
+  await page.reload();
+  await page.click('button[data-step-index="2"]');
+  await page.click('[data-fold-title="tools"]');
+  for (const poll of ['again', 'transfer']) {
+    await page.locator(`[data-poll-details="${poll}"]`).evaluate(el => { el.open = true; });
+    await page.click(`button[data-action="fill-sample"][data-target-poll="${poll}"]`);
+  }
+  await page.click('button[data-step-index="3"]');
+  log('스탬프: 학급 거수 기록으로도 획득', (await stampTitle())?.includes('1 / 3') ?? false);
+
+  // 키보드 위치 유지 (마우스 조작은 기존처럼 Space 단축키 사용 가능)
+  await page.reload();
+  await page.keyboard.press('Tab');
+  await page.locator('button[data-pick-poll="first"][data-pick-choice="B"]').focus();
+  await page.keyboard.press('Enter');
+  const kept = await activeInfo();
+  await page.keyboard.press('Tab');
+  const moved = await activeInfo();
+  log('키보드: 답을 고른 뒤 그 버튼에 머물고 Tab으로 다음 보기 이동', kept.choice === 'B' && moved.choice === 'C', JSON.stringify([kept, moved]));
+  await page.click('button[data-step-index="2"]');
+  await page.click('[data-fold-title="games"]');
+  await page.locator('button[data-train-denom="2"]').focus();
+  await page.keyboard.press('Enter');
+  const afterDisabled = await activeInfo();
+  log('키보드: 누른 버튼이 비활성으로 바뀌면 옆 버튼으로 이동', afterDisabled.tag === 'BUTTON' && afterDisabled.text.includes('태우기'), JSON.stringify(afterDisabled));
+  await page.click('button[data-step-index="0"]');
+  await page.mouse.click(5, 5);
+  await page.click('button[data-pick-poll="first"][data-pick-choice="A"]');
+  await page.keyboard.press(' ');
+  const spaceHint = await page.locator('button[data-action="toggle-spoiler"]').getAttribute('aria-pressed');
+  log('마우스로 답을 고른 뒤 Space 눈금 힌트 단축키 유지', spaceHint === 'true');
+  log('공정성·접근성 점검 JS 에러 없음', errors.length === 0, errors.join('; '));
+
+  await page.close();
+}
+
+async function testClassroomLayout(browser) {
+  const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  const controls = () => page.evaluate(() => [...document.querySelectorAll('#step button, #step summary, #step input')].filter(el => el.checkVisibility()).length);
+  const layout = () => page.evaluate(() => ({
+    fits: document.documentElement.scrollHeight <= innerHeight && document.documentElement.scrollWidth <= innerWidth,
+    used: document.querySelector('#step').getBoundingClientRect().width / innerWidth,
+    font: parseFloat(getComputedStyle(document.documentElement).fontSize),
+  }));
+  await page.goto(`${BASE}lesson.html`, { waitUntil: 'domcontentloaded' });
+  await page.click('button[data-pick-poll="first"][data-pick-choice="C"]');
+
+  // 수업 화면: 1~3단계가 스크롤 없이 한 화면, 답은 유지, Esc(전체 화면 종료)로 함께 해제
+  await page.click('#board-toggle');
+  await page.waitForFunction(() => document.fullscreenElement !== null);
+  const kept = await page.locator('button[data-pick-poll="first"][data-pick-choice="C"]').getAttribute('aria-pressed');
+  const steps = [];
+  for (let i = 0; i < 3; i++) {
+    await page.click(`button[data-step-index="${i}"]`);
+    steps.push(await layout());
+  }
+  log('수업 화면(1920×1080): 1~3단계 스크롤 없음·폭 95% 이상·글씨 22px 이상', steps.every(x => x.fits && x.used > 0.95 && x.font >= 22), JSON.stringify(steps));
+  log('수업 화면 전환 시 고른 답 유지', kept === 'true');
+  await page.evaluate(() => document.exitFullscreen());
+  await page.waitForFunction(() => !document.documentElement.hasAttribute('data-board'));
+  log('전체 화면을 나가면 수업 화면도 해제', (await page.locator('#board-toggle').textContent())?.includes('수업 화면') ?? false);
+  await page.evaluate(() => { Element.prototype.requestFullscreen = () => Promise.reject(new Error('blocked')); });
+  await page.click('#board-toggle');
+  log('전체 화면이 막힌 기기에서도 넓은 배치 적용', await page.evaluate(() => document.documentElement.hasAttribute('data-board')));
+  await page.click('#board-toggle');
+
+  // 2단계: 핵심 비교만 먼저, 미션에서 다른 묶음의 실험으로 이동
+  await page.click('button[data-step-index="1"]');
+  const firstBoxes = await page.locator('.experiment-box').count();
+  await page.click('button[data-goto-exp="6"]');
+  const trapVisible = await page.locator('[data-exp="6"]').isVisible();
+  const focused = await page.evaluate(() => document.activeElement.dataset.action);
+  log('2단계: 핵심 비교(실험 2개)만 먼저 열리고 맞춤 미션으로 실험 6 이동', firstBoxes === 2 && trapVisible && focused === 'toggle-trap', `${firstBoxes}개, 초점=${focused}`);
+
+  // 3단계: 게임·선생님 도구는 접힘, 열어 둔 도구는 단계를 옮겨도 유지
+  await page.click('button[data-step-index="2"]');
+  const closedCount = await controls();
+  const gameHidden = !(await page.locator('#duel-streak-badge').isVisible());
+  log('3단계: 게임·선생님 도구가 접혀 조작 요소 25개 이하', closedCount <= 25 && gameHidden, `${closedCount}개`);
+  await page.locator('[data-fold-title="games"]').focus();
+  await page.keyboard.press('Enter');
+  await page.locator('#duel-streak-badge').waitFor();
+  await page.click('[data-fold-title="tools"]');
+  await page.click('button[data-action="pick-group"]');
+  const stillOpen = await page.locator('button[data-action="talk-bell"]').isVisible() && await page.locator('#duel-streak-badge').isVisible();
+  await page.click('button[data-step-index="0"]');
+  log('접는 칸: 키보드로 열기·다시 그려도 유지·선생님 도구는 다음 단계에서도 유지', stillOpen && await page.locator('button[data-action="talk-bell"]').isVisible());
+  await page.click('button[data-action="talk-bell"]');
+  await page.click('[data-fold-title="tools"]');
+  const closedTimer = await page.locator('#talk-summary').textContent();
+  log('선생님 도구를 접어도 남은 토론 시간 표시', /\d+초/.test(closedTimer ?? '') && await page.locator('#talk-summary').isVisible(), `"${closedTimer}"`);
+
+  // QR 버튼은 하나, 휴대폰에는 수업 화면 버튼 없음
+  const qrButtons = await page.locator('button', { hasText: 'QR' }).count();
+  await page.click('#qr-share-btn');
+  const qrSize = await page.locator('.qr-code-svg').evaluate(el => el.getBoundingClientRect().width);
+  await page.click('button[data-action="close-qr"]');
+  log('QR 버튼 하나로 통합·크게 표시·닫기', qrButtons === 1 && qrSize >= 300 && (await page.locator('#qr-modal-box').count()) === 0, `${qrButtons}개, ${Math.round(qrSize)}px`);
+  await page.setViewportSize({ width: 390, height: 844 });
+  log('휴대폰에서는 수업 화면 버튼 숨김', !(await page.locator('#board-toggle').isVisible()));
+  log('수업 화면 점검 JS 에러·기기 저장 없음', errors.length === 0 && await page.evaluate(async () => localStorage.length + sessionStorage.length + (await caches.keys()).length === 0), errors.join('; '));
 
   await page.close();
 }
@@ -432,6 +615,8 @@ const browser = await chromium.launch(browserPath ? { executablePath: browserPat
 try {
   await testM0Features(browser);
   await testLessonFeatures(browser);
+  await testAnswerFairnessAndAccess(browser);
+  await testClassroomLayout(browser);
   await testLessonAiPanelFeatures(browser);
 } finally {
   await browser.close();

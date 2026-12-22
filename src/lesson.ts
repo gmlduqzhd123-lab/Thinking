@@ -1,22 +1,16 @@
 import { CHOICES, emptyCounts, parseParticipants, percentagePointChange, validateCounts, type Choice, type RawCounts } from './lesson-core';
 import { MAX_PARTICIPANTS, DENOMINATOR_MIN, DENOMINATOR_MAX } from './constants';
-import { registerUnit, getUnit, listUnits } from './unit-registry';
-import m01 from './units/m01';
-import m02 from './units/m02';
-import m03 from './units/m03';
+import { topic as m01 } from './units/m01';
+import { topic as m02 } from './units/m02';
+import { topic as m03 } from './units/m03';
 import './lesson.css';
-import { installHidden, openInstall, openQr } from './ys-kit';
+import { installHidden, openInstall } from './ys-kit';
 import { createLessonQrSvg, copyLessonUrl } from './lesson-share';
 import { miniFracSvg, barFractionSvg, renderFlagNumberLineSvg, type VisualModel } from './lesson-svg';
 
-// ─── 단원 레지스트리 초기 등록 ───────────────────────────────────
-if (listUnits().length === 0) {
-  registerUnit(m01);
-  registerUnit(m02);
-  registerUnit(m03);
-}
+// 수업 화면은 제목·분모만 쓴다. AI 예문 등 나머지 단원 자료는 묶음 파일에 넣지 않는다.
+const TOPICS = [m01, m02, m03];
 
-// ─── 타입 (4단계 핵심 흐름: 생각 고르기 → 직접 실험하기 → 다시 점검하기 → 오늘의 발견) ───
 type Poll = 'first' | 'again' | 'transfer';
 type Phase = 'think' | 'explore' | 'check' | 'result';
 type DuelPick = 'left' | 'right';
@@ -131,7 +125,9 @@ let aiLinkedCardTitle = '';
 let showOverlap = false;
 let showTrapExperiment = false;
 let showRealLife = false;
-let exploreTab: 'all' | 'core' | 'concept' | 'life' = 'all';
+let exploreTab: 'all' | 'core' | 'concept' | 'life' = 'core';
+let gamesOpen = false;
+let teacherToolsOpen = false;
 let fairCutAligned = false;
 let pinnedFlags: number[] = [2, 4];
 let exploreBaseDenominator = 3;
@@ -168,7 +164,7 @@ let error = '';
 
 // ─── 헬퍼 ────────────────────────────────────────────────────────
 function currentUnit() {
-  return getUnit(selectedUnitId);
+  return TOPICS.find(t => t.id === selectedUnitId) ?? m01;
 }
 
 function activeDenominators(): { readonly first: readonly [number, number]; readonly transfer: readonly [number, number] } {
@@ -185,6 +181,23 @@ function isDarkTheme(): boolean {
 
 function isLargeScale(): boolean {
   return document.documentElement.getAttribute('data-scale') === 'large';
+}
+
+function isBoardMode(): boolean {
+  return document.documentElement.hasAttribute('data-board');
+}
+
+/** 수업 화면(넓은 배치·큰 글씨) 전환. 답과 진행 상태는 그대로 둔다. */
+function setBoardMode(on: boolean) {
+  document.documentElement.toggleAttribute('data-board', on);
+  const btn = app.querySelector<HTMLButtonElement>('#board-toggle');
+  if (!btn) return;
+  btn.textContent = boardLabel(on);
+  btn.setAttribute('aria-pressed', String(on));
+}
+
+function boardLabel(on: boolean): string {
+  return on ? '↩️ 기본 화면' : '🖥️ 수업 화면';
 }
 
 function stopSpeech() {
@@ -274,7 +287,8 @@ function resetSession(keepUnit = false, keepStamps = false, keepCustomPair = fal
   showOverlap = false;
   showTrapExperiment = false;
   showRealLife = false;
-  exploreTab = 'all';
+  exploreTab = 'core';
+  gamesOpen = false;
   fairCutAligned = false;
   pinnedFlags = [2, 4];
   const [fA, fB] = activeDenominators().first;
@@ -370,7 +384,9 @@ function choiceLabel(choice: Choice | null, dA: number, dB: number, poll: Poll =
 function renderChoiceButtons(poll: Poll, dA: number, dB: number): string {
   const selected = myChoices[poll];
   const [leftD, rightD] = isTransferReversed(poll) ? [dB, dA] : [dA, dB];
-  const icons = [miniFracSvg(leftD), miniFracSvg(rightD), '', ''];
+  // 1단계 처음 생각에서는 미니 막대 길이가 곧 정답이므로, 교사가 눈금 힌트를 켰을 때만 보여 준다.
+  const showIcons = poll !== 'first' || spoilerPreview;
+  const icons = showIcons ? [miniFracSvg(leftD), miniFracSvg(rightD), '', ''] : ['', '', '', ''];
   const labels = [
     `A. 1/${leftD}이 더 크다`,
     `B. 1/${rightD}이 더 크다`,
@@ -495,32 +511,42 @@ function renderQrModalBox(): string {
   return `<div id="qr-modal-box" class="qr-modal-box" role="region" aria-label="학생 접속 QR 및 공유 링크">
     ${qrSvg}
     <div class="qr-modal-info">
-      <strong>📱 현재 수업 단원 바로가기 링크</strong>
+      <strong>📱 카메라로 찍으면 지금 수업이 바로 열려요</strong>
       <code id="qr-share-url">${url}</code>
       <div class="qr-modal-actions">
         <button type="button" id="copy-share-btn" data-action="copy-share-url" ${copyStatus === 'copying' ? 'disabled' : ''} class="secondary-btn talk-dock-btn">${copyLabel}</button>
+        <button type="button" data-action="close-qr" class="secondary-btn talk-dock-btn">✖ 닫기</button>
       </div>
       <p role="status" aria-live="polite">${copyStatus === 'failed' ? '주소를 복사하지 못했습니다. 위 수업 주소를 직접 선택해 복사해 주세요.' : copyStatus === 'copied' ? '수업 주소가 클립보드에 복사되었습니다.' : ''}</p>
     </div>
   </div>`;
 }
 
-function renderTeacherTalkBar(p: Phase): string {
-  const dur = talkDuration();
-  const bellLabel = talkSecondsLeft > 0 ? `🔔 짝 토론 (${talkSecondsLeft}초)` : talkFinished ? '🔔 토론 종료!' : `🔔 ${dur}초 짝 토론`;
+function talkBellLabel(): string {
+  return talkSecondsLeft > 0 ? `🔔 짝 토론 (${talkSecondsLeft}초)` : talkFinished ? '🔔 토론 종료!' : `🔔 ${talkDuration()}초 짝 토론`;
+}
+
+/** 접힌 상태에서도 남은 토론 시간이 보이도록 도구 제목 옆에 붙이는 글. */
+function talkSummaryText(): string {
+  return talkSecondsLeft > 0 || talkFinished ? ` · ${talkBellLabel()}` : '';
+}
+
+/** 질문 톡은 항상 보이고, 토론 벨·모둠 뽑기·거수 투표는 접히는 '선생님 도구' 한 곳에 모은다. */
+function renderTeacherTools(p: Phase, pollsHtml = ''): string {
   const groupBadge = pickedGroup !== null
     ? `<span id="picked-group-badge" class="picked-group-badge" role="status">🎤 발표: <strong>${pickedGroup}모둠</strong>! · 💬 말틀: <em>"${talkFrames[p]}"</em></span>`
     : '';
-  return `<div class="teacher-talk-banner">
-    <p class="teacher-talk-text">${teacherTalkPrompts[p]}</p>
-    <div class="talk-dock" role="group" aria-label="짝 토론 및 발표 모둠 도구">
-      <button type="button" id="talk-bell-btn" data-action="talk-bell" class="secondary-btn talk-dock-btn ${talkFinished ? 'talk-bell-done' : ''}" aria-pressed="${talkSecondsLeft > 0}">${bellLabel}</button>
-      <button type="button" id="talk-duration-btn" data-action="cycle-talk-duration" class="secondary-btn talk-dock-btn" aria-label="토론 시간 바꾸기">⏱️ ${dur}초</button>
-      <button type="button" data-action="pick-group" class="secondary-btn talk-dock-btn">🎲 모둠 뽑기</button>
-      <button type="button" id="qr-share-btn" data-action="toggle-qr-modal" class="secondary-btn talk-dock-btn" aria-pressed="${qrModalOpen}">📱 수업 QR</button>
-      ${groupBadge}
-    </div>
-    ${renderQrModalBox()}
+  return `<div class="teacher-dock-zone" role="region" aria-label="선생님 수업 도구">
+    <div class="teacher-talk-banner"><p class="teacher-talk-text">${teacherTalkPrompts[p]}</p>${groupBadge}</div>
+    <details class="fold-box teacher-tools" data-fold="tools" ${teacherToolsOpen ? 'open' : ''}>
+      <summary data-fold-title="tools">👩‍🏫 선생님 도구<span id="talk-summary">${talkSummaryText()}</span></summary>
+      <div class="talk-dock" role="group" aria-label="짝 토론 및 발표 모둠 도구">
+        <button type="button" id="talk-bell-btn" data-action="talk-bell" class="secondary-btn talk-dock-btn ${talkFinished ? 'talk-bell-done' : ''}" aria-pressed="${talkSecondsLeft > 0}">${talkBellLabel()}</button>
+        <button type="button" id="talk-duration-btn" data-action="cycle-talk-duration" class="secondary-btn talk-dock-btn" aria-label="토론 시간 바꾸기">⏱️ ${talkDuration()}초</button>
+        <button type="button" data-action="pick-group" class="secondary-btn talk-dock-btn">🎲 모둠 뽑기</button>
+      </div>
+      ${pollsHtml}
+    </details>
   </div>`;
 }
 
@@ -563,7 +589,7 @@ function renderOptionalClassPoll(poll: Poll, dA: number, dB: number): string {
   const participantsId = poll === 'transfer' ? 'participants-transfer' : 'participants';
 
   return `<details class="class-poll-details" data-poll-details="${poll}" ${classPollOpen[poll] ? 'open' : ''}>
-    <summary>👩‍🏫 교실 거수 투표·인원 기록 (선택)</summary>
+    <summary>✋ 거수 투표·인원 기록${poll === 'first' ? '' : poll === 'again' ? ' · 처음 문제 다시 고르기' : ' · 응용 문제'}</summary>
     <div class="class-poll-body">
       <div class="poll-top-row">
         <label>참여 인원(1~${MAX_PARTICIPANTS}명) <input id="${participantsId}" data-participants-input="${poll}" type="text" inputmode="numeric" value="${participantsRaw}" autocomplete="off"></label>
@@ -588,16 +614,17 @@ function renderThinkPhase(): string {
   const [firstA, firstB] = activeDenominators().first;
   const story = storyDilemmas[selectedUnitId] ?? storyDilemmas.M01;
 
-  const unitCards = listUnits().map(u => {
+  const unitCards = TOPICS.map(u => {
     const active = !customPair && u.id === selectedUnitId;
     const isCleared = clearedUnits.has(u.id);
-    const shortTitle = u.title.replace(' · ', ' (') + ')';
-    return `<button type="button" data-unit-id="${u.id}" class="unit-card-btn ${active ? 'unit-card-active' : ''}" aria-pressed="${active}"><strong>${shortTitle}</strong><span class="unit-stamp-tag">${isCleared ? '⭐ 완료' : active ? '🔍 탐구 중' : '시작'}</span></button>`;
+    const [name, pair] = [u.title.split(' · ')[0], u.denominators.first];
+    return `<button type="button" data-unit-id="${u.id}" class="unit-card-btn ${active ? 'unit-card-active' : ''}" aria-pressed="${active}"><strong>${name} <small>1/${pair[0]}과 1/${pair[1]}</small></strong><span class="unit-stamp-tag">${isCleared ? '⭐ 완료' : active ? '🔍 탐구 중' : '시작'}</span></button>`;
   }).join('');
 
   return `<div class="unit-card-bar" role="group" aria-label="탐구할 분수 이야기 고르기">${unitCards}<button type="button" id="random-unit-btn" data-action="random-unit" class="secondary-btn random-unit-pill ${customPair ? 'unit-card-active' : ''}" aria-pressed="${customPair !== null}">🎲 깜짝 분수${customPair ? ` (1/${firstA} vs 1/${firstB})` : ''}</button></div>
     <div class="step-card">
       <h2 tabindex="-1">① 처음 생각 고르기 · 1/${firstA}과 1/${firstB} 비교</h2>
+      <div class="think-grid"><div>
       <div class="story-dilemma-card" role="region" aria-label="${story.badge}">
         <span class="story-badge">${story.badge}</span>
         <p class="question-lead">${storyLeadForCurrent(firstA, firstB)}</p>
@@ -614,6 +641,7 @@ function renderThinkPhase(): string {
       <div class="bar-pair">${bar(firstA, !spoilerPreview)}${bar(firstB, !spoilerPreview)}</div>
       ${renderChoiceButtons('first', firstA, firstB)}
       ${renderInstantFeedback('first', firstA, firstB)}
+      </div>
       <div class="followup-zone ${myChoices.first ? 'followup-ready' : ''}">
         ${renderConfidencePicker('first')}
         <div class="reason-section">
@@ -622,7 +650,8 @@ function renderThinkPhase(): string {
           ${aiLinkedCardTitle ? `<p class="ai-linked-badge">🤖 AI 추천 연결: <strong>${aiLinkedCardTitle}</strong></p>` : ''}
         </div>
       </div>
-      <div class="teacher-dock-zone" role="region" aria-label="선생님 수업 도구">${renderTeacherTalkBar('think')}${renderOptionalClassPoll('first', firstA, firstB)}</div>
+      </div>
+      ${renderTeacherTools('think', renderOptionalClassPoll('first', firstA, firstB))}
       <div class="actions next-step-bar"><button type="button" data-action="next" class="primary-next-btn ${myChoices.first ? 'next-btn-ready' : ''}">② 직접 실험하러 가기 →</button></div>
     </div>`;
 }
@@ -748,17 +777,23 @@ function updateExploreSliderDOM() {
   syncExploreCompletionDOM();
 }
 
-function renderAdaptiveMissionGuide(_firstA: number, firstB: number): string {
+/** 미션 안의 실험 이름. 누르면 그 실험이 있는 묶음을 열고 바로 이동한다. */
+function expLink(no: 1 | 2 | 3 | 4 | 5 | 6, name: string): string {
+  return `<button type="button" class="secondary-btn exp-link" data-goto-exp="${no}">실험 ${no} · ${name}</button>`;
+}
+
+function renderAdaptiveMissionGuide(firstB: number): string {
+  const lead = '🎯 <strong>맞춤 실험 미션</strong>:';
   if (myChoices.first === 'B' || reasonSelected === '0') {
-    return `🎯 <strong>맞춤 실험 미션</strong>: 분모(${firstB})가 클수록 조각도 클까요? <strong>[실험 1 · 조각 포개기]</strong>와 <strong>[실험 3 · 전체 1 채우기]</strong>를 해 보세요!`;
+    return `${lead} 분모(${firstB})가 클수록 조각도 클까요? ${expLink(1, '조각 포개기')} ${expLink(3, '전체 1 채우기')}`;
   }
   if (myChoices.first === 'C' || reasonSelected === '2') {
-    return `🎯 <strong>맞춤 실험 미션</strong>: <strong>[실험 4 · 등분할 조건]</strong>과 <strong>[실험 6 · 전체 크기가 다를 때]</strong>를 먼저 확인해 보세요!`;
+    return `${lead} 이 실험부터 확인해 보세요! ${expLink(4, '등분할 조건')} ${expLink(6, '전체 크기가 다를 때')}`;
   }
   if (myChoices.first === 'A' || reasonSelected === '1') {
-    return `🎯 <strong>맞춤 실험 미션</strong>: <strong>[실험 2 · 분모 자유 비교]</strong>와 <strong>[실험 5 · 수직선 깃발]</strong>에 도전해 보세요!`;
+    return `${lead} 이 실험에 도전해 보세요! ${expLink(2, '분모 자유 비교')} ${expLink(5, '수직선 깃발')}`;
   }
-  return `🎯 <strong>맞춤 실험 미션</strong>: 아래 <strong>[실험 1 · 조각 포개기]</strong>부터 차례대로 눌러 조각 크기를 비교해 보세요!`;
+  return `${lead} 조각 크기부터 비교해 보세요! ${expLink(1, '조각 포개기')}`;
 }
 
 function renderFlagNumberLine(): string {
@@ -799,15 +834,15 @@ function renderExplorePhase(): string {
     <h2 tabindex="-1">② 직접 실험하기 · 눈으로 확인하는 분수 실험</h2>
     <div class="hypothesis-banner" role="region" aria-label="나의 처음 생각">
       <p>💭 <strong>처음 생각</strong>: <strong>${myFirstText}</strong> <span class="hypothesis-sub">(${myReasonText})</span></p>
-      <p id="adaptive-mission-card" class="adaptive-mission-card">${renderAdaptiveMissionGuide(firstA, firstB)}</p>
+      <p id="adaptive-mission-card" class="adaptive-mission-card">${renderAdaptiveMissionGuide(firstB)}</p>
     </div>
     <div class="exp-tab-bar" role="group" aria-label="실험 묶음 선택">
-      <button type="button" data-explore-tab="all" class="secondary-btn exp-tab-btn ${exploreTab === 'all' ? 'quick-denom-active' : ''}" aria-pressed="${exploreTab === 'all'}">🌟 전체 보기</button>
       <button type="button" data-explore-tab="core" class="secondary-btn exp-tab-btn ${exploreTab === 'core' ? 'quick-denom-active' : ''}" aria-pressed="${exploreTab === 'core'}">✂️ 핵심 비교 (실험 1·2)${coreDone ? ' ✅' : ''}</button>
       <button type="button" data-explore-tab="concept" class="secondary-btn exp-tab-btn ${exploreTab === 'concept' ? 'quick-denom-active' : ''}" aria-pressed="${exploreTab === 'concept'}">🧩 원리 실험 (실험 3·4)${conceptDone ? ' ✅' : ''}</button>
       <button type="button" data-explore-tab="life" class="secondary-btn exp-tab-btn ${exploreTab === 'life' ? 'quick-denom-active' : ''}" aria-pressed="${exploreTab === 'life'}">🚩 수직선·실생활 (실험 5·6·7)${lifeDone ? ' ✅' : ''}</button>
+      <button type="button" data-explore-tab="all" class="secondary-btn exp-tab-btn ${exploreTab === 'all' ? 'quick-denom-active' : ''}" aria-pressed="${exploreTab === 'all'}">🌟 모두 펼치기</button>
     </div>
-    ${showCore ? `<section class="experiment-box" aria-label="실험 1 조각 포개어 비교하기">
+    ${showCore ? `<div class="exp-core-grid"><section class="experiment-box" aria-label="실험 1 조각 포개어 비교하기">
       <h3>✂️ 실험 1 · 두 조각 포개어 대어 보기</h3>
       <button type="button" data-action="toggle-overlap" class="overlap-trigger-btn" aria-pressed="${showOverlap}">${showOverlap ? '✂️ 포개어 비교한 결과 닫기' : '✂️ 1/' + firstA + ' 조각과 1/' + firstB + ' 조각 포개어 비교하기'}</button>
       ${showOverlap ? `<div class="overlap-comparison" role="region" aria-label="조각 포개어 겹쳐 비교하기">
@@ -836,7 +871,7 @@ function renderExplorePhase(): string {
       </div>
       <p id="explore-cmp-badge" class="comparison-badge" aria-live="polite">${badgeHtml}</p>
       <div id="explore-discovery-2" aria-live="polite">${discoveryHtml}</div>
-    </section>` : ''}
+    </section></div>` : ''}
     ${showConcept ? `<div class="exp-grid-2col">
       <section class="experiment-box" aria-label="실험 3 단위분수 조각 모아 전체 1 채우기">
         <h3>🧩 실험 3 · 조각 모아 '전체 1' 채우기</h3>
@@ -856,7 +891,7 @@ function renderExplorePhase(): string {
       <p id="flag-line-status" class="answer" role="status">${pinnedFlags.length >= 4 ? '🎉 <strong>한눈에 발견!</strong> 분모가 <strong>2 → 3 → 4 → 6 → 12</strong>로 커질수록 깃발이 <strong>0 쪽으로 가까워집니다!</strong>' : '📍 깃발을 더 눌러 분모가 커질수록 0과 1 중 어디에 가까워지는지 비교해 보세요!'}</p>
     </section>
     <div class="exp-grid-2col">
-      <section class="experiment-box trap-box" aria-label="깜짝 실험 원래 전체 크기가 다를 때">
+      <section class="experiment-box trap-box" data-exp="6" aria-label="깜짝 실험 원래 전체 크기가 다를 때">
         <h3>😮 실험 6 · 원래 ${snackName()} 전체 크기가 다르면?</h3>
         <button type="button" data-action="toggle-trap" class="secondary-btn" aria-pressed="${showTrapExperiment}">${showTrapExperiment ? '😮 깜짝 실험 닫기' : '😮 미니 간식의 1/2 vs 특대형 간식의 1/4 보기'}</button>
         ${showTrapExperiment ? `<div class="trap-experiment-content" role="region" aria-label="전체 크기가 서로 다른 두 간식 비교"><svg viewBox="0 0 600 84" role="img" aria-label="작은 미니 간식의 1/2 조각(길이 100)과 특대형 간식의 1/4 조각(길이 140) 비교"><rect x="0" y="10" width="200" height="26" rx="4" fill="var(--lesson-bar-bg, #fff)" stroke="var(--lesson-bar-stroke, #153a69)" stroke-width="2"/><rect x="0" y="10" width="100" height="26" rx="4" fill="#ffca62" stroke="var(--lesson-bar-stroke, #153a69)" stroke-width="2"/><text x="212" y="28" font-size="13" font-weight="700" fill="var(--lesson-bar-stroke, #153a69)">작은 미니 ${snackName()}의 1/2</text><rect x="0" y="46" width="560" height="26" rx="4" fill="var(--lesson-bar-bg, #fff)" stroke="var(--lesson-bar-stroke, #153a69)" stroke-width="2"/><rect x="0" y="46" width="140" height="26" rx="4" fill="#7cc6fe" stroke="var(--lesson-bar-stroke, #153a69)" stroke-width="2"/><text x="150" y="64" font-size="13" font-weight="700" fill="#d9381e">특대형 ${snackName()}의 1/4 (더 큼!)</text></svg><p class="answer">💡 <strong>깜짝 발견!</strong> 원래 전체 크기가 다르면 <strong>1/4</strong>이 <strong>1/2</strong>보다 클 수도 있어요! 반드시 <strong>"전체 크기가 같다"</strong>는 약속이 필요합니다.</p></div>` : ''}
@@ -867,7 +902,7 @@ function renderExplorePhase(): string {
         ${showRealLife ? `<div class="reallife-content" role="region" aria-label="시계판과 12칸 초콜릿 단위분수 비교"><div class="reallife-grid"><div class="reallife-item"><strong>⏰ 1시간(60분) 시계판</strong><div class="reallife-svg-wrap"><svg viewBox="0 0 220 90" role="img" aria-label="1시간의 1/2(30분 반원)과 1/4(15분 부채꼴) 비교 시계판"><circle cx="55" cy="45" r="34" fill="#fff" stroke="#153a69" stroke-width="2.5"/><path d="M 55 45 L 55 11 A 34 34 0 0 1 55 79 Z" fill="#ffca62"/><circle cx="55" cy="45" r="34" fill="none" stroke="#153a69" stroke-width="2.5"/><text x="55" y="88" text-anchor="middle" font-size="11" font-weight="700" fill="var(--lesson-bar-stroke, #153a69)">1/2시간 = 30분</text><circle cx="165" cy="45" r="34" fill="#fff" stroke="#153a69" stroke-width="2.5"/><path d="M 165 45 L 165 11 A 34 34 0 0 1 199 45 Z" fill="#7cc6fe"/><circle cx="165" cy="45" r="34" fill="none" stroke="#153a69" stroke-width="2.5"/><text x="165" y="88" text-anchor="middle" font-size="11" font-weight="700" fill="var(--lesson-bar-stroke, #153a69)">1/4시간 = 15분</text></svg></div><p><strong>1/2시간(30분) &gt; 1/4시간(15분)</strong></p></div><div class="reallife-item"><strong>🍫 12칸 판초콜릿</strong><div class="reallife-svg-wrap"><svg viewBox="0 0 220 90" role="img" aria-label="12칸 판초콜릿의 1/3(4칸)과 1/4(3칸) 비교"><rect x="10" y="14" width="90" height="52" rx="4" fill="#fff" stroke="#5c3317" stroke-width="2"/><rect x="10" y="14" width="30" height="52" rx="3" fill="#e08e2b"/><line x1="40" y1="14" x2="40" y2="66" stroke="#5c3317" stroke-width="2"/><line x1="70" y1="14" x2="70" y2="66" stroke="#5c3317" stroke-width="2"/><text x="55" y="84" text-anchor="middle" font-size="11" font-weight="700" fill="var(--lesson-bar-stroke, #153a69)">12칸의 1/3 = 4칸</text><rect x="120" y="14" width="90" height="52" rx="4" fill="#fff" stroke="#5c3317" stroke-width="2"/><rect x="120" y="14" width="22.5" height="52" rx="3" fill="#7cc6fe"/><line x1="142.5" y1="14" x2="142.5" y2="66" stroke="#5c3317" stroke-width="2"/><line x1="165" y1="14" x2="165" y2="66" stroke="#5c3317" stroke-width="2"/><line x1="187.5" y1="14" x2="187.5" y2="66" stroke="#5c3317" stroke-width="2"/><text x="165" y="84" text-anchor="middle" font-size="11" font-weight="700" fill="var(--lesson-bar-stroke, #153a69)">12칸의 1/4 = 3칸</text></svg></div><p><strong>1/3(4칸) &gt; 1/4(3칸)</strong></p></div></div></div>` : ''}
       </section>
     </div>` : ''}
-    <div class="teacher-dock-zone" role="region" aria-label="선생님 수업 도구">${renderTeacherTalkBar('explore')}</div>
+    ${renderTeacherTools('explore')}
     <div class="actions next-step-bar">
       <button type="button" data-action="back" class="secondary-btn">← 이전 단계</button>
       <button type="button" data-action="next" class="primary-next-btn ${anyExpDone ? 'next-btn-ready' : ''}">③ 내 생각 다시 점검하기 →</button>
@@ -923,7 +958,7 @@ function renderCheckPhase(): string {
     : '';
 
   return `<div class="step-card">
-    <h2 tabindex="-1">③ 다시 점검하기 · 내 생각 확인과 분수 대결</h2>
+    <h2 tabindex="-1">③ 다시 점검하기 · 내 생각 확인</h2>
     <div class="check-grid-2col">
       <section class="check-subcard" aria-label="같은 문제 다시 선택하기">
         <h3>1) 처음 문제 다시 고르기 (1/${firstA} vs 1/${firstB})</h3>
@@ -931,19 +966,19 @@ function renderCheckPhase(): string {
         ${renderChoiceButtons('again', firstA, firstB)}
         ${renderInstantFeedback('again', firstA, firstB)}
         ${renderConfidencePicker('again')}
-        ${renderOptionalClassPoll('again', firstA, firstB)}
       </section>
       <section class="check-subcard" aria-label="한 걸음 더 새로운 응용 문제">
         <h3>2) 응용 문제 도전 (<strong>1/${transferB}</strong> vs <strong>1/${transferA}</strong>)</h3>
         ${renderSimpleVisualPair(transferB, transferA, true)}
         ${renderChoiceButtons('transfer', transferA, transferB)}
         ${renderInstantFeedback('transfer', transferA, transferB)}
-        ${renderOptionalClassPoll('transfer', transferA, transferB)}
       </section>
     </div>
+    <details class="fold-box" data-fold="games" ${gamesOpen ? 'open' : ''}>
+    <summary data-fold-title="games">🎮 더 해 보기 · 분수 게임 3가지</summary>
     <section class="check-subcard duel-game-box" aria-label="번개 미니게임 더 큰 단위분수 찾기">
       <div class="duel-header-row">
-        <h3>3) ⚡ 번개 미니게임 · 더 큰 분수 고르기</h3>
+        <h3>⚡ 번개 미니게임 · 더 큰 분수 고르기</h3>
         <div class="duel-header-actions">
           <button type="button" id="duel-battle-toggle" data-action="toggle-duel-battle" class="secondary-btn" aria-pressed="${duelBattleMode}">${duelBattleMode ? '👯 1:1 대결 켜짐' : '👯 1:1 대결 모드'}</button>
           <button type="button" data-action="duel-shuffle" class="secondary-btn">🎲 랜덤 ${duelBattleMode ? 4 : 3}문제</button>
@@ -956,7 +991,7 @@ function renderCheckPhase(): string {
     <div class="check-grid-2col">
       <section class="check-subcard train-puzzle-box" aria-label="분수 기차 줄 세우기 퍼즐">
         <div class="duel-header-row">
-          <h3>4) 🚂 분수 기차 (큰 조각부터 태우기)</h3>
+          <h3>🚂 분수 기차 (큰 조각부터 태우기)</h3>
           <button type="button" id="puzzle-shuffle-btn" data-action="puzzle-shuffle" class="secondary-btn">🎲 새 퍼즐</button>
         </div>
         <div class="train-pick-row" role="group" aria-label="기차에 태울 단위분수 고르기">
@@ -967,12 +1002,13 @@ function renderCheckPhase(): string {
         <p id="train-status" class="answer" role="status">${trainStatusHtml}</p>
       </section>
       <section class="check-subcard mystery-quiz-box" aria-label="숨은 분모 추리 퀴즈">
-        <h3>5) 🕵️ 숨은 분모 추리 (<strong class="mystery-equation">1/${mSet.low} &gt; 1/□ &gt; 1/${mSet.high}</strong>)</h3>
+        <h3>🕵️ 숨은 분모 추리 (<strong class="mystery-equation">1/${mSet.low} &gt; 1/□ &gt; 1/${mSet.high}</strong>)</h3>
         <div class="mystery-pick-row" role="group" aria-label="빈칸 분모 후보 고르기">${mSet.candidates.map(d => `<button type="button" data-mystery-denom="${d}" class="secondary-btn mystery-btn ${mysteryDenomPick === d ? 'solo-choice-selected' : ''}" aria-pressed="${mysteryDenomPick === d}">□ = ${d} (1/${d})</button>`).join('')}</div>
         <p id="mystery-status" class="answer" role="status">${mysteryStatusHtml}</p>
       </section>
     </div>
-    <div class="teacher-dock-zone" role="region" aria-label="선생님 수업 도구">${renderTeacherTalkBar('check')}</div>
+    </details>
+    ${renderTeacherTools('check', renderOptionalClassPoll('again', firstA, firstB) + renderOptionalClassPoll('transfer', transferA, transferB))}
     <div class="actions next-step-bar">
       <button type="button" data-action="back" class="secondary-btn">← 이전 단계</button>
       <button type="button" data-action="next" class="primary-next-btn ${myChoices.again && myChoices.transfer ? 'next-btn-ready' : ''}">④ 오늘의 발견 결과 보기 →</button>
@@ -980,12 +1016,18 @@ function renderCheckPhase(): string {
   </div>`;
 }
 
+/** 재선택·응용 문제에 개인 선택이나 학급 거수 기록이 있으면 답한 것으로 본다. */
+function isPollAnswered(poll: Poll): boolean {
+  return myChoices[poll] !== null || hasPollInput(pollData[poll]);
+}
+
 /** 4단계: 성장 카드 + 2열 규칙/편지 + 2열 브릿지/스탬프 + 하단 교사 독. */
 function renderResultPhase(): string {
-  clearedUnits.add(selectedUnitId);
+  const stampEarned = isPollAnswered('again') && isPollAnswered('transfer');
+  if (stampEarned) clearedUnits.add(selectedUnitId);
   const { first: [fA, fB], transfer: [tA, tB] } = activeDenominators();
   const story = storyDilemmas[selectedUnitId] ?? storyDilemmas.M01;
-  const blankText = notebookBlankRevealed ? '작아집니다!' : ruleChoice === 'bigger' ? '커집니다(?)' : ruleChoice === 'same' ? '같습니다(?)' : '______';
+  const blankText = notebookBlankRevealed ? '작아집니다' : ruleChoice === 'bigger' ? '커집니다(?)' : ruleChoice === 'same' ? '같습니다(?)' : '______';
 
   const againCorrect = myChoices.again === correctChoiceForPoll('again');
   const transferCorrect = myChoices.transfer === correctChoiceForPoll('transfer');
@@ -993,7 +1035,9 @@ function renderResultPhase(): string {
     ? '🏆 최고예요! 단위분수의 크기 비교 원리를 완벽하게 마스터했어요!'
     : againCorrect || transferCorrect
       ? '🌟 참 잘했어요! 더 많이 나눌수록 한 조각이 작아진다는 점을 발견했어요!'
-      : '🌱 끝까지 스스로 실험하며 단위분수의 비밀을 탐구했어요!';
+      : stampEarned
+        ? '🌱 끝까지 스스로 실험하며 단위분수의 비밀을 탐구했어요!'
+        : '✏️ 아직 답하지 않은 문제가 있어요. 3단계의 두 문제에 답하면 스탬프를 받아요!';
 
   const n = parseParticipants(participantsRaw);
   const firstPoll = !pollBlind && n && pollData.first ? validateCounts(pollData.first, n) : null;
@@ -1037,15 +1081,18 @@ function renderResultPhase(): string {
       ? '💡 <strong>다시 살펴볼까요?</strong> 똑같은 <strong>1/5 조각</strong> 2개와 3개 중 어느 쪽이 더 길까요?'
       : '👆 똑같은 1/5 조각을 2개 모은 2/5와 3개 모은 3/5 중 더 큰 쪽을 골라 보세요!';
 
-  const allUnits = listUnits();
-  const nextUncleared = allUnits.find(u => !clearedUnits.has(u.id)) ?? allUnits[(allUnits.findIndex(u => u.id === selectedUnitId) + 1) % allUnits.length];
+  const allUnits = TOPICS;
+  // 스탬프를 받지 않고 넘어가도 지금 이야기로 되돌아오지 않게, 다음 순서부터 찾는다.
+  const currentIdx = allUnits.findIndex(u => u.id === selectedUnitId);
+  const otherUnits = [...allUnits.slice(currentIdx + 1), ...allUnits.slice(0, currentIdx)];
+  const nextUncleared = otherUnits.find(u => !clearedUnits.has(u.id)) ?? otherUnits[0];
   const stampsHtml = allUnits.map(u => {
     const done = clearedUnits.has(u.id);
-    return `<div class="stamp-item ${done ? 'stamp-done' : ''}"><span class="stamp-icon">${done ? '🎖️ 클리어!' : '🔒 미도전'}</span><strong>${u.title}</strong></div>`;
+    return `<div class="stamp-item ${done ? 'stamp-done' : ''}"><span class="stamp-icon">${done ? '🎖️ 클리어!' : u.id === selectedUnitId ? '✏️ 도전 중' : '🔒 미도전'}</span><strong>${u.title}</strong></div>`;
   }).join('');
 
   return `<div class="step-card">
-    <div id="confetti-burst" class="confetti-burst" aria-hidden="true"><svg viewBox="0 0 600 28" preserveAspectRatio="none"><circle cx="45" cy="14" r="5" fill="#f59e0b"/><rect x="110" y="6" width="10" height="6" rx="2" fill="#3b82f6"/><circle cx="185" cy="18" r="6" fill="#10b981"/><rect x="260" y="5" width="12" height="6" rx="2" fill="#ec4899"/><circle cx="340" cy="16" r="5" fill="#8b5cf6"/><rect x="415" y="8" width="10" height="6" rx="2" fill="#f97316"/><circle cx="490" cy="12" r="6" fill="#06b6d4"/><rect x="550" y="6" width="10" height="6" rx="2" fill="#eab308"/></svg></div>
+    ${stampEarned ? `<div id="confetti-burst" class="confetti-burst" aria-hidden="true"><svg viewBox="0 0 600 28" preserveAspectRatio="none"><circle cx="45" cy="14" r="5" fill="#f59e0b"/><rect x="110" y="6" width="10" height="6" rx="2" fill="#3b82f6"/><circle cx="185" cy="18" r="6" fill="#10b981"/><rect x="260" y="5" width="12" height="6" rx="2" fill="#ec4899"/><circle cx="340" cy="16" r="5" fill="#8b5cf6"/><rect x="415" y="8" width="10" height="6" rx="2" fill="#f97316"/><circle cx="490" cy="12" r="6" fill="#06b6d4"/><rect x="550" y="6" width="10" height="6" rx="2" fill="#eab308"/></svg></div>` : ''}
     <h2 tabindex="-1">④ 오늘의 발견 · 성장 카드와 마스터 스탬프</h2>
     <div class="solo-report-card" role="region" aria-label="내 생각의 성장 카드">
       <p class="praise-badge">${growthMessage}</p>
@@ -1066,7 +1113,7 @@ function renderResultPhase(): string {
         <div class="notebook-line"><p>"같은 전체를 똑같이 더 많이 나눌수록(분모가 커질수록), 한 조각의 크기는 <strong class="notebook-blank">[ ${blankText} ]</strong>"</p></div>
         <div class="rule-word-cards" role="group" aria-label="빈칸에 들어갈 알맞은 말 고르기">
           <button type="button" data-rule-choice="bigger" class="secondary-btn rule-card-btn ${ruleChoice === 'bigger' ? 'rule-card-wrong' : ''}" aria-pressed="${ruleChoice === 'bigger'}">📈 커집니다</button>
-          <button type="button" data-rule-choice="smaller" data-action="toggle-notebook-blank" class="secondary-btn rule-card-btn ${notebookBlankRevealed ? 'solo-choice-selected' : ''}" aria-pressed="${notebookBlankRevealed}">📉 작아집니다!</button>
+          <button type="button" data-rule-choice="smaller" data-action="toggle-notebook-blank" class="secondary-btn rule-card-btn ${notebookBlankRevealed ? 'solo-choice-selected' : ''}" aria-pressed="${notebookBlankRevealed}">📉 작아집니다</button>
           <button type="button" data-rule-choice="same" class="secondary-btn rule-card-btn ${ruleChoice === 'same' ? 'rule-card-wrong' : ''}" aria-pressed="${ruleChoice === 'same'}">🟰 같습니다</button>
         </div>
         ${ruleFeedbackHtml}
@@ -1077,6 +1124,7 @@ function renderResultPhase(): string {
           <button type="button" data-letter-choice="correct" class="secondary-btn letter-choice-btn ${friendLetterChoice === 'correct' ? 'solo-choice-selected' : ''}" aria-pressed="${friendLetterChoice === 'correct'}">💌 "같은 전체를 더 많이 나눌수록 한 조각의 크기는 작아지기 때문이야!"</button>
           <button type="button" data-letter-choice="wrong" class="secondary-btn letter-choice-btn ${friendLetterChoice === 'wrong' ? 'rule-card-wrong' : ''}" aria-pressed="${friendLetterChoice === 'wrong'}">💌 "분모 숫자가 크면 한 조각의 크기도 항상 커지기 때문이야!"</button>
         </div>
+        <p class="print-only letter-print-line">${friendLetterChoice === 'correct' ? '💌 "같은 전체를 더 많이 나눌수록 한 조각의 크기는 작아지기 때문이야!"' : `${story.friend}에게: ${'_'.repeat(30)}<br>${'_'.repeat(38)}`}</p>
         ${letterReplyHtml}
       </div>
     </div>
@@ -1099,7 +1147,7 @@ function renderResultPhase(): string {
       <p class="cert-title">🎓 단위분수 탐구 박사 인증서 · 배움 공책 붙임용</p>
       <p class="cert-sign-line">학번·이름: ____________________ &nbsp;|&nbsp; 오늘 나의 한 줄 소감: ________________________________________</p>
     </div>
-    <div class="teacher-dock-zone" role="region" aria-label="선생님 수업 도구">${renderTeacherTalkBar('result')}</div>
+    ${renderTeacherTools('result')}
     <div class="actions next-step-bar">
       <button type="button" data-action="back" class="secondary-btn">← 이전 단계</button>
       <button type="button" data-action="print-summary" class="secondary-btn">🖨️ 결과 인쇄</button>
@@ -1130,10 +1178,11 @@ function renderPageHeader(): string {
     </div>
     <div class="ys-top">
       ${installHidden() ? '' : '<button type="button" class="scale-toggle ys-chip" data-action="ys-install">📲 <span class="ys-wide">앱&nbsp;</span>설치</button>'}
-      <button type="button" class="scale-toggle ys-chip" data-action="ys-qr" aria-label="QR 코드로 접속">📱 QR</button>
+      <button type="button" id="qr-share-btn" class="scale-toggle ys-chip" data-action="toggle-qr-modal" aria-label="수업 QR 코드로 접속" aria-pressed="${qrModalOpen}">📱 QR</button>
     </div>
     <div class="header-controls">
       <button id="sound-toggle" class="scale-toggle" aria-label="효과음 전환" aria-pressed="${soundEnabled}" type="button">${soundEnabled ? '🔊 효과음' : '🔇 음소거'}</button>
+      <button id="board-toggle" class="board-toggle" aria-label="수업 화면(전체 화면) 전환" aria-pressed="${isBoardMode()}" type="button">${boardLabel(isBoardMode())}</button>
       <button id="scale-toggle" class="scale-toggle" aria-label="큰 글씨 모드 전환" aria-pressed="${large}" type="button">${large ? '🔍 기본' : '🔍 큰글씨'}</button>
       <button id="theme-toggle" class="theme-toggle" aria-label="다크 모드 전환" aria-pressed="${dark}" type="button">${dark ? '☀️' : '🌙'}</button>
     </div>
@@ -1154,7 +1203,26 @@ function renderProgressNav(): string {
   </nav>`;
 }
 
+/** 키보드로 조작 중인 요소를 다시 그린 화면에서 찾기 위한 선택자. 마우스·터치 조작이면 빈 문자열. */
+function keyboardFocusSelector(): string {
+  const el = document.activeElement;
+  if (!el || el === app || !app.contains(el) || !el.matches(':focus-visible')) return '';
+  if (el.id) return `#${CSS.escape(el.id)}`;
+  const data = el.getAttributeNames().filter(name => name.startsWith('data-'));
+  if (data.length > 0) return el.localName + data.map(name => `[${name}="${CSS.escape(el.getAttribute(name) ?? '')}"]`).join('');
+  const poll = el.closest<HTMLElement>('[data-poll-details]')?.dataset.pollDetails;
+  return poll && el.localName === 'summary' ? `[data-poll-details="${poll}"] > summary` : '';
+}
+
+/** 다시 그린 뒤 키보드 위치 복원. 버튼이 사라졌거나 비활성이면 가까운 버튼, 없으면 단계 제목으로 보낸다. */
+function restoreKeyboardFocus(selector: string) {
+  const el = app.querySelector<HTMLElement>(selector);
+  const target = el?.matches(':disabled') ? el.parentElement?.querySelector<HTMLElement>('button:enabled') : el;
+  (target ?? app.querySelector<HTMLElement>('#step h2'))?.focus({ preventScroll: Boolean(target) });
+}
+
 function render(focus = false) {
+  const focusSelector = focus ? '' : keyboardFocusSelector();
   if (phase !== 'check' && (visualModel === 'numberline' || visualModel === 'cup')) {
     visualModel = 'bar';
   }
@@ -1162,6 +1230,7 @@ function render(focus = false) {
   app.innerHTML = [
     renderPageHeader(),
     renderProgressNav(),
+    renderQrModalBox(),
     `<section id="step" role="region" aria-label="${currentLabel}">${body()}<p id="error" role="alert">${error}</p></section>`,
     `<div id="step-announce" class="sr-only" aria-live="assertive" role="status"></div>`,
     '<footer>🔒 활동 내용은 현재 브라우저 메모리에만 머물며 외부로 전송·저장되지 않습니다.<p class="ys-credit">© 2026 엽쌤. All rights reserved. · <a href="https://gmlduqzhd123-lab.github.io/YScode/">엽쌤의 다른 앱 보기 →</a></p></footer>',
@@ -1173,6 +1242,8 @@ function render(focus = false) {
     app.querySelector<HTMLElement>('#step h2')?.focus();
     const announce = app.querySelector('#step-announce');
     if (announce) announce.textContent = `${phaseLabels[phase]} 단계로 이동했습니다.`;
+  } else if (focusSelector) {
+    restoreKeyboardFocus(focusSelector);
   }
 }
 
@@ -1207,6 +1278,11 @@ function updateClassPollStatusesDOM() {
 
 app.addEventListener('toggle', event => {
   const details = event.target as HTMLElement;
+  if (details instanceof HTMLDetailsElement && details.dataset.fold) {
+    if (details.dataset.fold === 'tools') teacherToolsOpen = details.open;
+    else gamesOpen = details.open;
+    return;
+  }
   if (details instanceof HTMLDetailsElement && details.classList.contains('class-poll-details')) {
     const p = (details.dataset.pollDetails || 'first') as Poll;
     classPollOpen[p] = details.open;
@@ -1375,6 +1451,18 @@ app.addEventListener('click', async event => {
     return;
   }
 
+  if (button.id === 'board-toggle') {
+    const on = !isBoardMode();
+    setBoardMode(on);
+    try {
+      if (on) await document.documentElement.requestFullscreen?.();
+      else if (document.fullscreenElement) await document.exitFullscreen();
+    } catch {
+      // 전체 화면을 막은 기기에서도 넓은 배치는 그대로 쓴다.
+    }
+    return;
+  }
+
   if (button.id === 'scale-toggle') {
     const nextScale = isLargeScale() ? 'normal' : 'large';
     document.documentElement.setAttribute('data-scale', nextScale);
@@ -1450,6 +1538,18 @@ app.addEventListener('click', async event => {
   if (button.dataset.unitId) {
     selectedUnitId = button.dataset.unitId;
     resetSession(true, true);
+    return;
+  }
+
+  // 2단계 맞춤 미션에서 해당 실험으로 이동
+  if (button.dataset.gotoExp) {
+    const no = Number(button.dataset.gotoExp);
+    if (exploreTab !== 'all') exploreTab = no <= 2 ? 'core' : no <= 4 ? 'concept' : 'life';
+    playSound('click');
+    render();
+    const box = app.querySelector<HTMLElement>(`.experiment-box[aria-label^="실험 ${no}"], .experiment-box[data-exp="${no}"]`);
+    box?.scrollIntoView({ block: 'center' });
+    box?.querySelector<HTMLElement>('button:enabled')?.focus({ preventScroll: true });
     return;
   }
 
@@ -1576,9 +1676,7 @@ app.addEventListener('click', async event => {
     render();
   } else if (action === 'ys-install') {
     void openInstall();
-  } else if (action === 'ys-qr') {
-    openQr();
-  } else if (action === 'toggle-qr-modal') {
+  } else if (action === 'toggle-qr-modal' || action === 'close-qr') {
     qrModalOpen = !qrModalOpen;
     copyStatus = 'idle';
     copyRequest++;
@@ -1660,15 +1758,19 @@ app.addEventListener('click', async event => {
       render();
       talkInterval = setInterval(() => {
         talkSecondsLeft = Math.max(0, talkSecondsLeft - 1);
+        if (talkSecondsLeft <= 0) talkFinished = true;
+        const summaryEl = app.querySelector<HTMLElement>('#talk-summary');
+        if (summaryEl) summaryEl.textContent = talkSummaryText();
         const bellBtn = app.querySelector<HTMLButtonElement>('#talk-bell-btn');
         if (bellBtn) {
-          bellBtn.textContent = talkSecondsLeft > 0 ? `🔔 짝 토론 (${talkSecondsLeft}초)` : '🔔 토론 종료!';
+          bellBtn.textContent = talkBellLabel();
           bellBtn.setAttribute('aria-pressed', String(talkSecondsLeft > 0));
           bellBtn.classList.toggle('talk-bell-done', talkSecondsLeft <= 0);
         }
         if (talkSecondsLeft <= 0) {
           stopTalkCountdown();
           talkFinished = true;
+          if (summaryEl) summaryEl.textContent = talkSummaryText();
           playSound('fanfare');
         }
       }, 1000);
@@ -1819,6 +1921,11 @@ app.addEventListener('click', async event => {
     resetSession();
     window.scrollTo?.({ top: 0 });
   }
+});
+
+// Esc 등으로 전체 화면을 나가면 수업 화면 배치도 함께 끈다.
+document.addEventListener('fullscreenchange', () => {
+  if (!document.fullscreenElement && isBoardMode()) setBoardMode(false);
 });
 
 // ─── 세션 보호 ───────────────────────────────────────────────────

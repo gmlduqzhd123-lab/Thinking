@@ -1,4 +1,4 @@
-// 📲 앱 설치 · 📱 QR로 접속 — 엽쌤의 다른 앱과 같은 상단 버튼 (패들렛 정리함 방식을 옮김)
+// 📲 앱 설치 — 엽쌤의 다른 앱과 같은 상단 버튼 (패들렛 정리함 방식을 옮김). 📱 QR은 lesson.ts의 수업 QR이 맡는다.
 // CSP(script-src·style-src 'self')를 지키려고 인라인 스타일 없이 <dialog>와 lesson.css 클래스만 쓴다.
 // 브라우저 정보만 읽고, 캐시·localStorage 등 기기 저장소는 쓰지 않는다 (CLAUDE.md 보호 규칙).
 
@@ -51,7 +51,6 @@ export function kakaoOpenExternalUrl(pageUrl: string): string {
   return `kakaotalk://web/openExternal?url=${encodeURIComponent(url.href)}`;
 }
 
-const PAGE_URL = 'https://gmlduqzhd123-lab.github.io/Thinking/';
 type PromptEvent = Event & { prompt: () => Promise<void>; userChoice: Promise<unknown> };
 let deferred: PromptEvent | null = null;
 
@@ -82,21 +81,6 @@ function closeButton(dialog: HTMLDialogElement): HTMLButtonElement {
   close.type = 'button';
   close.addEventListener('click', () => dialog.close());
   return close;
-}
-
-function qrDialog(): HTMLDialogElement {
-  const existing = document.getElementById('ys-qr-dialog');
-  if (existing instanceof HTMLDialogElement) return existing;
-  const dialog = makeDialog('ys-qr-dialog', '📱 카메라로 찍어서 들어와요');
-  const img = el('img', 'ys-qr-image');
-  img.src = `${import.meta.env.BASE_URL}qr.svg`;
-  img.alt = '생각의 갈림길 AI 주소 QR 코드';
-  img.width = 420;
-  img.height = 420;
-  dialog.append(el('p', 'ys-dialog-sub', '생각의 갈림길 AI'), img, el('p', 'ys-qr-url', PAGE_URL.replace(/^https?:\/\//, '')),
-    el('p', 'ys-dialog-sub', '휴대폰·태블릿 카메라를 QR 코드에 비추면 바로 열려요.'), closeButton(dialog));
-  document.body.append(dialog);
-  return dialog;
 }
 
 function installDialog(guide: InstallGuide): HTMLDialogElement {
@@ -132,10 +116,6 @@ export async function openInstall(): Promise<void> {
     return;
   }
   installDialog(installGuide(installEnvironment(navigator))).showModal();
-}
-
-export function openQr(): void {
-  qrDialog().showModal();
 }
 
 if (typeof window !== 'undefined') {
