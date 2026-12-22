@@ -1278,17 +1278,23 @@ function updateClassPollStatusesDOM() {
 
 // ─── 이벤트 핸들러 ───────────────────────────────────────────────
 
+/** 접는 칸의 열림 상태를 기억해 다시 그릴 때 그대로 둔다. */
+function rememberFold(details: HTMLElement, open: boolean) {
+  const { fold, pollDetails } = details.dataset;
+  if (fold === 'tools') teacherToolsOpen = open;
+  else if (fold) gamesOpen = open;
+  else if (pollDetails) classPollOpen[pollDetails as Poll] = open;
+}
+
 app.addEventListener('toggle', event => {
-  const details = event.target as HTMLElement;
-  if (details instanceof HTMLDetailsElement && details.dataset.fold) {
-    if (details.dataset.fold === 'tools') teacherToolsOpen = details.open;
-    else gamesOpen = details.open;
-    return;
-  }
-  if (details instanceof HTMLDetailsElement && details.classList.contains('class-poll-details')) {
-    const p = (details.dataset.pollDetails || 'first') as Poll;
-    classPollOpen[p] = details.open;
-  }
+  const details = event.target;
+  if (details instanceof HTMLDetailsElement) rememberFold(details, details.open);
+}, true);
+
+// toggle 알림은 늦게 온다. 그 전에 다시 그리면 칸이 도로 닫히고 키보드 위치도 사라지므로, 누르는 순간 먼저 기억한다.
+app.addEventListener('click', event => {
+  const details = (event.target as HTMLElement).closest('summary')?.parentElement;
+  if (details instanceof HTMLDetailsElement) rememberFold(details, !details.open);
 }, true);
 
 app.addEventListener('input', event => {

@@ -483,6 +483,22 @@ async function testAnswerFairnessAndAccess(browser) {
   await page.keyboard.press('Enter');
   const afterDisabled = await activeInfo();
   log('키보드: 누른 버튼이 비활성으로 바뀌면 옆 버튼으로 이동', afterDisabled.tag === 'BUTTON' && afterDisabled.text.includes('태우기'), JSON.stringify(afterDisabled));
+  // 브라우저의 toggle 알림은 늦게 온다. 알림 전에 화면을 다시 그려도 접는 칸은 방금 누른 상태여야 한다.
+  const folds = await page.evaluate(() => {
+    const out = [];
+    for (const selector of ['[data-fold="games"]', '[data-fold="tools"]', '[data-poll-details="again"]']) {
+      for (let i = 0; i < 2; i++) {
+        const before = document.querySelector(selector);
+        const want = !before.open;
+        before.querySelector('summary').click();
+        document.querySelector('button[data-train-denom]:enabled, button[data-action="train-reset"]').click();
+        const after = document.querySelector(selector);
+        out.push({ selector, want, open: after.open, redrawn: after !== before });
+      }
+    }
+    return out;
+  });
+  log('접는 칸: 열고 닫은 직후 바로 다른 버튼을 눌러도 상태 유지', folds.every(f => f.redrawn && f.open === f.want), JSON.stringify(folds.filter(f => !f.redrawn || f.open !== f.want)));
   await page.click('button[data-step-index="0"]');
   await page.mouse.click(5, 5);
   await page.click('button[data-pick-poll="first"][data-pick-choice="A"]');
