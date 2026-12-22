@@ -32,7 +32,7 @@ try {
   await page.click('button[data-action="fill-sample"][data-target-poll="first"]');
   assert.match(await page.locator('.class-poll-status').innerText(), /집계 완료/);
 
-  // 2단계: 직접 실험하기 (내가 고른 생각 연결 + 실험 1 조각 포개기 + 실험 2 슬라이더/버튼)
+  // 2단계: 직접 실험하기 (내가 고른 생각 연결 + 실험 1 조각 포개기 + 실험 2 인원 바꾸기)
   await page.click('button[data-action="next"]');
   assert.match(await page.locator('#step h2').innerText(), /② 직접 실험하기/);
   assert.match(await page.locator('.hypothesis-banner').innerText(), /1\/5이 더 크다/);
@@ -41,9 +41,9 @@ try {
   assert.equal(await page.locator('.overlap-comparison').isVisible(), true);
   assert.match(await page.locator('.overlap-comparison').innerText(), /발견 1/);
 
-  for (let i = 0; i < 7; i++) await page.getByRole('button', { name: '등분 수 늘리기' }).click();
-  assert.equal(await page.getByRole('button', { name: '등분 수 늘리기' }).isDisabled(), true);
-  assert.match(await page.locator('#explore-denom-output').innerText(), /12등분/);
+  for (let i = 0; i < 7; i++) await page.getByRole('button', { name: '한 명 늘리기' }).click();
+  assert.equal(await page.getByRole('button', { name: '한 명 늘리기' }).isDisabled(), true);
+  assert.match(await page.locator('#explore-denom-output').innerText(), /12명이 나눔/);
   assert.equal(await page.locator('.fraction').last().locator('svg').getAttribute('aria-label').then(s => s.includes('1/12')), true);
 
   // 3단계: 다시 점검하기 (행동 즉시 정답/힌트 피드백, 응용 문제는 B가 정답)
