@@ -103,7 +103,7 @@ try {
     await page.goto(home + path);
     await page.locator('[data-pick-poll="first"]').first().waitFor({ timeout: 5000 });
   }
-  assert.match(await page.locator('#step h2').innerText(), /1\/2과 1\/6/);
+  assert.match(await page.locator('#step h2').textContent(), /1\/2과 1\/6/);
   assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'dark');
   await page.click('#qr-share-btn');
   assert.ok(await page.locator('.qr-code-svg').isVisible());

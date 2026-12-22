@@ -149,7 +149,7 @@ async function testLessonFeatures(browser) {
   log('재미 개선 #2: 1단계 정답 스포일러 없는 자르기 전 간식 상상 모형', firstSvgLabel?.includes('아직 자르지 않은') ?? false);
   await page.click('button[data-action="toggle-spoiler"]');
   const revealedSvgLabel = await page.locator('figure.fraction svg').first().getAttribute('aria-label');
-  log('재미 개선 #2: 자른 눈금 힌트 미리 보기 토글 작동', revealedSvgLabel?.includes('1/3') ?? false);
+  log('재미 개선 #2: 자른 눈금 힌트 미리 보기 토글 작동', revealedSvgLabel?.includes('3분의 1') ?? false);
   await page.click('button[data-action="toggle-pattern"]');
   const hasPatternClass = await page.locator('figure.fraction.pattern-active').count();
   log('고도화 #8: 색각 안전 빗금 패턴(UDL) 토글 작동', hasPatternClass === 2);
@@ -220,7 +220,7 @@ async function testLessonFeatures(browser) {
     top: document.querySelector('#explore-exp2-bars svg').getAttribute('aria-label'),
   }));
   const expText = await page.locator('#step').textContent();
-  log('개선 #7·#8: 실험 2 한 명씩 늘리기로 12명까지, 발견 2 표시, 위쪽 막대 1/3 고정, 키보드 위치 유지', (expText?.includes('발견 2') ?? false) && atEnd.out.includes('12명') && atEnd.focus === 'less' && atEnd.top.includes('1/3'), JSON.stringify(atEnd));
+  log('개선 #7·#8: 실험 2 한 명씩 늘리기로 12명까지, 발견 2 표시, 위쪽 막대 1/3 고정, 키보드 위치 유지', (expText?.includes('발견 2') ?? false) && atEnd.out.includes('12명') && atEnd.focus === 'less' && atEnd.top.includes('3분의 1'), JSON.stringify(atEnd));
 
   await page.click('button[data-action="fill-piece-full"]');
   const fillWholeText = await page.locator('#fill-whole-status').textContent();
@@ -716,7 +716,7 @@ async function testNumberLineText(browser) {
     return { count: flags.count + lines.count, tapped, bad: [...flags.bad, ...lines.bad].map(b => `${width}px ${b}`) };
   }));
   const bad = results.flatMap(r => r.bad);
-  log('수직선 글씨: 모든 화면에서 16px 이상·겹침과 잘림 없음·명암비 4.5 이상', results.every(r => r.count === 13) && bad.length === 0, `${results.map(r => r.count).join('/')}개 확인${bad.length ? `, 문제 ${bad.length}개: ${bad.join(', ')}` : ''}`);
+  log('수직선 글씨: 모든 화면에서 16px 이상·겹침과 잘림 없음·명암비 4.5 이상', results.every(r => r.count === 25) && bad.length === 0, `${results.map(r => r.count).join('/')}개 확인${bad.length ? `, 문제 ${bad.length}개: ${bad.join(', ')}` : ''}`);
   log('수직선 깃발 그림을 직접 눌러 빼기 작동', results.every(r => r.tapped === 4), results.map(r => r.tapped).join('/'));
 }
 
@@ -874,6 +874,82 @@ async function testResultFold(browser) {
   log('4단계: 편지와 다음 차시는 접어 두고, 태블릿과 수업 화면은 한 화면에 들어옴', problems.length === 0, problems.join(', '));
 }
 
+// 분수는 교과서처럼 위아래로 쌓고, 화면 읽기 프로그램에는 "3분의 1"로 알린다. 인원(3/25명)은 분수가 아니다.
+async function testStackedFractions(browser) {
+  const inspect = label => ({ label, ...(() => {
+    const bad = [];
+    const slash = /\d+\/(\d+|□)/;
+    const walker = document.createTreeWalker(document.querySelector('#lesson-app'), NodeFilter.SHOW_TEXT);
+    while (walker.nextNode()) if (slash.test(walker.currentNode.data) && !/\d+\/\d+[명자]/.test(walker.currentNode.data)) bad.push(`가로 분수 "${walker.currentNode.data.trim().slice(0, 20)}"`);
+    for (const el of document.querySelectorAll('[aria-label*="/"]')) if (slash.test(el.getAttribute('aria-label'))) bad.push(`읽기 "${el.getAttribute('aria-label').slice(0, 20)}"`);
+    const fracs = [...document.querySelectorAll('.frac')].filter(f => f.checkVisibility()).map(f => {
+      const [top, bottom] = [f.firstElementChild, f.lastElementChild].map(e => e.getBoundingClientRect());
+      const [n, d] = f.textContent.split('/');
+      if (top.bottom > bottom.top + 1 || Math.abs(top.left + top.right - bottom.left - bottom.right) > 2) bad.push(`${n}/${d} 쌓임`);
+      if (f.getAttribute('aria-label') !== `${d === '□' ? '네모' : d}분의 ${n}`) bad.push(`${n}/${d} 읽기`);
+      return { name: `${n}/${d}`, box: f.getBoundingClientRect() };
+    });
+    for (const [i, a] of fracs.entries()) for (const b of fracs.slice(i + 1)) if (a.box.left < b.box.right - 1 && b.box.left < a.box.right - 1 && a.box.top < b.box.bottom - 2 && b.box.top < a.box.bottom - 2) bad.push(`${a.name}·${b.name} 겹침`);
+    return { count: fracs.length, bad, scroll: document.documentElement.scrollHeight - innerHeight, wide: document.documentElement.scrollWidth - innerWidth };
+  })() });
+  const cases = [[320, 720, '?scale=large'], [390, 844, ''], [820, 1180, ''], [1920, 1080, '']];
+  const results = await Promise.all(cases.map(async ([width, height, query]) => {
+    const context = await browser.newContext({ viewport: { width, height } });
+    const page = await context.newPage();
+    await page.addInitScript(() => { window.speechSynthesis.speak = u => { window.spoken = u.text; }; });
+    await page.goto(`${BASE}lesson.html${query}`, { waitUntil: 'domcontentloaded' });
+    const out = [];
+    const board = width === 1920;
+    const check = async (label, oneScreen = false) => {
+      const r = await page.evaluate(inspect, label);
+      if (r.wide > 0) r.bad.push('가로 넘침');
+      if (board && oneScreen && r.scroll > 0) r.bad.push(`칠판 ${r.scroll}px 넘침`);
+      out.push({ count: r.count, bad: r.bad.map(b => `${width}px ${label} ${b}`) });
+    };
+    const click = selector => page.locator(selector).first().click();
+    if (board) await click('#board-toggle');
+    await click('[data-pick-poll="first"][data-pick-choice="B"]');
+    await click('[data-action="speak-story"]');
+    await check('1단계', true);
+    await click('button[data-step-index="1"]');
+    await check('2단계', true);
+    await click('[data-explore-tab="all"]');
+    for (const a of ['toggle-overlap', 'more', 'fill-piece-full', 'toggle-trap', 'toggle-reallife', 'flag-all']) await click(`button[data-action="${a}"]`);
+    await check('2단계 실험 뒤');
+    await click('button[data-step-index="2"]');
+    await click('[data-pick-poll="again"][data-pick-choice="B"]');
+    await click('[data-pick-poll="transfer"][data-pick-choice="A"]');
+    await check('3단계 틀림', true);
+    await click('[data-pick-poll="again"][data-pick-choice="A"]');
+    await click('[data-pick-poll="transfer"][data-pick-choice="B"]');
+    await click('button[data-action="toggle-numberline"]');
+    await check('3단계 수직선', true);
+    await click('[data-fold-title="games"]');
+    await check('3단계 게임');
+    await click('button[data-step-index="3"]');
+    await click('[data-rule-choice="smaller"]');
+    await check('4단계', true);
+    await click('[data-fold-title="more"]');
+    await click('[data-letter-choice="correct"]');
+    await click('[data-bridge-pick="right"]');
+    await check('4단계 펼침');
+    const spoken = await page.evaluate(() => window.spoken);
+    await context.close();
+    return { count: out.reduce((t, r) => t + r.count, 0), spoken, bad: out.flatMap(r => r.bad) };
+  }));
+  const poll = await browser.newPage();
+  await poll.goto(`${BASE}lesson.html`, { waitUntil: 'domcontentloaded' });
+  await poll.evaluate(() => document.querySelectorAll('details').forEach(d => { d.open = true; }));
+  await poll.locator('input[data-participants-input="first"]').fill('25');
+  for (const [choice, n] of [['A', 18], ['B', 5], ['C', 1], ['D', 1]]) await poll.locator(`input[data-count-poll="first"][data-count="${choice}"]`).fill(String(n));
+  const status = await poll.locator('.class-poll-status').first().evaluate(el => ({ text: el.textContent, fracs: [...el.querySelectorAll('.frac')].map(f => f.textContent) }));
+  await poll.close();
+  log('세로 분수: 인원 표기는 분수로 바꾸지 않음', status.text.includes('18/25명') && status.fracs.every(f => f.startsWith('1/')) && !status.fracs.includes('18/25'), JSON.stringify(status));
+  const bad = results.flatMap(r => r.bad);
+  log('세로 분수: 모든 단계에서 위아래로 쌓고 서로 닿지 않음, 칠판 한 화면 유지', bad.length === 0 && results.every(r => r.count > 100), `${results.map(r => r.count).join('/')}개 확인${bad.length ? `, 문제 ${bad.length}개: ${bad.slice(0, 12).join(', ')}` : ''}`);
+  log('세로 분수: 읽어주기와 화면 읽기에서 "5분의 1"로 읽음', results.every(r => r.spoken.includes('5분의 1') && !r.spoken.includes('/')), `"${results[0].spoken}"`);
+}
+
 // 학생 화면에는 3학년이 읽기 어려운 말을 쓰지 않는다 (선생님 도구 안쪽은 제외)
 async function testPlainWords(browser) {
   const hard = ['브릿지', '마스터', '차시', '퍼펙트', '콤보', '랜덤', '라운드', '등분할', '불공평', '진분수', ' vs ', '비슷해요', '🥖'];
@@ -1012,6 +1088,7 @@ try {
   await testBarsStacked(browser);
   await testExploreControls(browser);
   await testResultFold(browser);
+  await testStackedFractions(browser);
   await testPlainWords(browser);
   await testRememberedSettings(browser);
   await testLessonAiPanelFeatures(browser);

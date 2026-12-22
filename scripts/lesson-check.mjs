@@ -23,7 +23,7 @@ try {
   assert.match(await page.locator('#step h2').innerText(), /① 처음 생각 고르기/);
 
   await page.click('button[data-pick-poll="first"][data-pick-choice="B"]');
-  assert.match(await page.locator('#poll-note').innerText(), /1\/5이 더 크다/);
+  assert.match(await page.locator('#poll-note').textContent(), /1\/5이 더 크다/);
   await page.click('button[data-reason="0"]');
 
   // 선택형 학급 인원 집계 접기 메뉴 검증
@@ -35,7 +35,7 @@ try {
   // 2단계: 직접 실험하기 (내가 고른 생각 연결 + 실험 1 조각 포개기 + 실험 2 인원 바꾸기)
   await page.click('button[data-action="next"]');
   assert.match(await page.locator('#step h2').innerText(), /② 직접 실험하기/);
-  assert.match(await page.locator('.hypothesis-banner').innerText(), /1\/5이 더 크다/);
+  assert.match(await page.locator('.hypothesis-banner').textContent(), /1\/5이 더 크다/);
 
   await page.click('button[data-action="toggle-overlap"]');
   assert.equal(await page.locator('.overlap-comparison').isVisible(), true);
@@ -44,7 +44,7 @@ try {
   for (let i = 0; i < 7; i++) await page.getByRole('button', { name: '한 명 늘리기' }).click();
   assert.equal(await page.getByRole('button', { name: '한 명 늘리기' }).isDisabled(), true);
   assert.match(await page.locator('#explore-denom-output').innerText(), /12명이 나눔/);
-  assert.equal(await page.locator('.fraction').last().locator('svg').getAttribute('aria-label').then(s => s.includes('1/12')), true);
+  assert.equal(await page.locator('.fraction').last().locator('svg').getAttribute('aria-label').then(s => s.includes('12분의 1')), true);
 
   // 3단계: 다시 점검하기 (행동 즉시 정답/힌트 피드백, 응용 문제는 B가 정답)
   await page.click('button[data-action="next"]');
