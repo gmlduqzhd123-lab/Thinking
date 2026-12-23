@@ -8,7 +8,7 @@ import type { UnitConfig } from '../unit-types';
 /** 수업 화면이 쓰는 기본 정보. AI 예문 등과 나누어 두어 필요한 것만 불러온다. */
 export const topic: Pick<UnitConfig, 'id' | 'title' | 'denominators'> = {
   id: 'M01',
-  title: '🍫 초코바 나누기 · 단위분수 기초 비교 (1/3과 1/5)',
+  title: '초코바 나누기 · 단위분수 기초 비교 (1/3과 1/5)',
   denominators: {
     first: [3, 5],
     transfer: [4, 6],

@@ -91,9 +91,9 @@ export function createLessonAiPanel(
 
   function getQuickChips() {
     return [
-      { label: `💬 "${ctxDenomB}가 ${ctxDenomA}보다 크니까 1/${ctxDenomB}이 더 길어요"`, text: `${ctxDenomB}가 ${ctxDenomA}보다 크니까 1/${ctxDenomB} 한 조각이 더 길다고 생각해요.` },
-      { label: '💬 "더 많이 나누면 한 조각은 작아져요"', text: '같은 길이를 더 많이 나누면 한 조각은 작아져요.' },
-      { label: `💬 "전체 길이가 서로 다르면 비교가 달라져요"`, text: `두 ${ctxItemName}의 전체 길이가 서로 다르면 비교가 달라질 수 있어요.` },
+      { label: `"${ctxDenomB}가 ${ctxDenomA}보다 크니까 1/${ctxDenomB}이 더 길어요"`, text: `${ctxDenomB}가 ${ctxDenomA}보다 크니까 1/${ctxDenomB} 한 조각이 더 길다고 생각해요.` },
+      { label: '"더 많이 나누면 한 조각은 작아져요"', text: '같은 길이를 더 많이 나누면 한 조각은 작아져요.' },
+      { label: `"전체 길이가 서로 다르면 비교가 달라져요"`, text: `두 ${ctxItemName}의 전체 길이가 서로 다르면 비교가 달라질 수 있어요.` },
     ] as const;
   }
 
@@ -103,19 +103,19 @@ export function createLessonAiPanel(
         step1: `① 공감하기: "자연수에서는 ${ctxDenomB}가 ${ctxDenomA}보다 크니까 1/${ctxDenomB}도 더 클 거라고 생각하기 쉬워요!"`,
         step2: '② 추천 실험: 2단계 [실험 1 · 조각 포개어 비교하기]와 [실험 3 · 조각 모아 전체 1 채우기]를 함께 조작해 보세요.',
         step3: `③ 깨달음 발문: "같은 간식을 ${ctxDenomA}명이 나눌 때와 ${ctxDenomB}명이 나눌 때, 한 사람이 먹는 조각은 어느 쪽이 더 클까요?"`,
-        counter: '💡 맞춤 반례 힌트: "만약 분모가 클수록 조각이 크다면, 피자 1판을 100명이 나눈 1/100 조각이 혼자 다 먹는 1조각보다 커야 하는데 정말 그럴까요?"',
+        counter: '맞춤 반례 힌트: "만약 분모가 클수록 조각이 크다면, 피자 1판을 100명이 나눈 1/100 조각이 혼자 다 먹는 1조각보다 커야 하는데 정말 그럴까요?"',
       },
       B: {
         step1: '① 공감하기: "나누는 횟수와 한 조각의 크기 관계를 정확하게 포착했어요!"',
         step2: '② 추천 실험: 2단계 [실험 2 · 나누는 사람 수 바꿔 보기]와 3단계 [분수 기차 줄 세우기]로 원리를 확장해 보세요.',
         step3: '③ 깨달음 발문: "그렇다면 1/6, 1/2, 1/9 중에서 가장 큰 조각과 가장 작은 조각은 무엇일지 친구에게 설명해 볼까요?"',
-        counter: '💡 심화 확장 힌트: "1/3과 1/7 사이에 들어갈 수 있는 단위분수(1/□)에는 어떤 것들이 있을지 추리해 볼까요?"',
+        counter: '심화 확장 힌트: "1/3과 1/7 사이에 들어갈 수 있는 단위분수(1/□)에는 어떤 것들이 있을지 추리해 볼까요?"',
       },
       C: {
         step1: '① 공감하기: "아주 중요한 수학적 조건(전체의 크기)을 예리하게 발견했어요!"',
-        step2: '② 추천 실험: 2단계 [😮 깜짝 실험 · 원래 전체 크기가 서로 다르면 어떨까요?]를 열어 함께 확인해 보세요.',
+        step2: '② 추천 실험: 2단계 [깜짝 실험 · 원래 전체 크기가 서로 다르면 어떨까요?]를 열어 함께 확인해 보세요.',
         step3: '③ 깨달음 발문: "전체 크기가 다르면 1/4이 1/2보다 클 수도 있네요! 단위분수를 비교할 때 꼭 필요한 첫 번째 약속은 무엇일까요?"',
-        counter: `💡 조건 점검 힌트: "작은 미니 ${ctxItemName}의 1/2과 특대형 점보 ${ctxItemName}의 1/4을 비교할 수 없는 이유를 친구에게 설명해 볼까요?"`,
+        counter: `조건 점검 힌트: "작은 미니 ${ctxItemName}의 1/2과 특대형 점보 ${ctxItemName}의 1/4을 비교할 수 없는 이유를 친구에게 설명해 볼까요?"`,
       },
     };
   }
@@ -129,9 +129,9 @@ export function createLessonAiPanel(
   function renderKeywordHighlights(): string {
     const matched = extractConceptKeywords(query);
     if (matched.length === 0) {
-      return '<span class="ai-kw-empty">🔍 개념 문장을 입력하면 핵심 수학 단서(분모·한 조각·전체 등)를 자동으로 포착합니다.</span>';
+      return '<span class="ai-kw-empty">개념 문장을 입력하면 핵심 수학 단서(분모·한 조각·전체 등)를 자동으로 포착합니다.</span>';
     }
-    return `<span class="ai-kw-title">🔍 포착된 개념 단서:</span> ${matched.map(kw => `<mark class="ai-kw-chip">${kw}</mark>`).join(' ')}`;
+    return `<span class="ai-kw-title">포착된 개념 단서:</span> ${matched.map(kw => `<mark class="ai-kw-chip">${kw}</mark>`).join(' ')}`;
   }
 
   function renderPanelInput(): string {
@@ -139,7 +139,7 @@ export function createLessonAiPanel(
       `<button type="button" data-ai-chip="${idx}" class="secondary-btn ai-chip-btn">${chip.label}</button>`
     ).join('');
     return `<div class="ai-quick-chips" role="group" aria-label="자주 나오는 학생 생각 예시 1클릭 입력">
-        <span class="ai-chip-label">⚡ 자주 나오는 학생 생각 1클릭 입력:</span>
+        <span class="ai-chip-label">자주 나오는 학생 생각 1클릭 입력:</span>
         ${chipsHtml}
       </div>
       <label for="lesson-ai-query">일반적인 개념 설명</label>
@@ -177,7 +177,7 @@ export function createLessonAiPanel(
 
   function renderCoachingPreview(): string {
     return `<details class="ai-coaching-preview" ${coachingPreviewOpen ? 'open' : ''}>
-      <summary>👩‍🏫 교사용 3단계 발문 코칭 시나리오 보기 (공감 → 추천 실험 → 깨달음 발문)</summary>
+      <summary>교사용 3단계 발문 코칭 시나리오 보기 (공감 → 추천 실험 → 깨달음 발문)</summary>
       <div class="ai-coaching-preview-list">
         ${cards.map(c => `<div class="ai-coaching-card">
           <strong>[${c.id}] ${c.title}</strong>

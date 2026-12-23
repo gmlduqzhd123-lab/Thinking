@@ -8,7 +8,7 @@ import type { UnitConfig } from '../unit-types';
 /** 수업 화면이 쓰는 기본 정보. AI 예문 등과 나누어 두어 필요한 것만 불러온다. */
 export const topic: Pick<UnitConfig, 'id' | 'title' | 'denominators'> = {
   id: 'M02',
-  title: '🍕 피자 조각 고르기 · 단위분수 심화 비교 (1/4과 1/7)',
+  title: '피자 조각 고르기 · 단위분수 심화 비교 (1/4과 1/7)',
   denominators: {
     first: [4, 7],
     transfer: [5, 8],

@@ -20,7 +20,7 @@ try {
   // 1단계: 단원 카드 1클릭 시작 + 처음 생각 고르기 + 이유 말풍선
   assert.doesNotMatch(await page.locator('body').innerText(), /M01|M02|M03/);
   assert.equal(await page.locator('.step-pill').count(), 4);
-  assert.match(await page.locator('#step h2').innerText(), /① 처음 생각 고르기/);
+  assert.match(await page.locator('#step h2').innerText(), /처음 생각 고르기/);
 
   await page.click('button[data-pick-poll="first"][data-pick-choice="B"]');
   assert.match(await page.locator('#poll-note').textContent(), /1\/5이 더 크다/);
@@ -34,7 +34,7 @@ try {
 
   // 2단계: 직접 실험하기 (내가 고른 생각 연결 + 실험 1 조각 포개기 + 실험 2 인원 바꾸기)
   await page.click('button[data-action="next"]');
-  assert.match(await page.locator('#step h2').innerText(), /② 직접 실험하기/);
+  assert.match(await page.locator('#step h2').innerText(), /직접 실험하기/);
   assert.match(await page.locator('.hypothesis-banner').textContent(), /1\/5이 더 크다/);
 
   await page.click('button[data-action="toggle-overlap"]');
@@ -48,7 +48,7 @@ try {
 
   // 3단계: 다시 점검하기 (행동 즉시 정답/힌트 피드백, 응용 문제는 B가 정답)
   await page.click('button[data-action="next"]');
-  assert.match(await page.locator('#step h2').innerText(), /③ 다시 점검하기/);
+  assert.match(await page.locator('#step h2').innerText(), /다시 점검하기/);
   await page.click('button[data-pick-poll="again"][data-pick-choice="A"]');
   assert.match(await page.locator('#step').innerText(), /정답이에요/);
 
@@ -56,7 +56,7 @@ try {
 
   // 4단계: 오늘의 발견 (도착 즉시 열리는 성장 카드 + 한 줄 규칙 빈칸 완성)
   await page.click('button[data-action="next"]');
-  assert.match(await page.locator('#step h2').innerText(), /④ 오늘의 발견/);
+  assert.match(await page.locator('#step h2').innerText(), /오늘의 발견/);
   assert.equal(await page.locator('.solo-report-card').isVisible(), true);
   assert.match(await page.locator('.solo-report-card').innerText(), /최고예요/);
 
@@ -65,7 +65,7 @@ try {
 
   // 새로고침 및 bfcache(pageshow) 시 메모리 초기화 검증
   await page.reload();
-  assert.match(await page.locator('#step h2').innerText(), /① 처음 생각 고르기/);
+  assert.match(await page.locator('#step h2').innerText(), /처음 생각 고르기/);
   await page.click('button[data-pick-poll="first"][data-pick-choice="A"]');
   await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
   assert.equal(await page.locator('#poll-note').count(), 0);

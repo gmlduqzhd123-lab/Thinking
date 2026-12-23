@@ -9,7 +9,7 @@ import type { UnitConfig } from '../unit-types';
 /** 수업 화면이 쓰는 기본 정보. AI 예문 등과 나누어 두어 필요한 것만 불러온다. */
 export const topic: Pick<UnitConfig, 'id' | 'title' | 'denominators'> = {
   id: 'M03',
-  title: '🎀 색테이프 자르기 · 단위분수 응용 비교 (1/2과 1/6)',
+  title: '색테이프 자르기 · 단위분수 응용 비교 (1/2과 1/6)',
   denominators: {
     first: [2, 6],
     transfer: [3, 8],

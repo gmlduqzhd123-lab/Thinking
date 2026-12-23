@@ -24,7 +24,7 @@ for (const check of checks) {
     console.log(`${passed ? 'PASS' : 'FAIL'} ${url.pathname}: HTTP ${response.status}, expected ${check.expected}${check.marker ? ', content verified' : ''}`);
     failed ||= !passed;
     if (body) {
-      for (const match of body.matchAll(/(?:src|href)="([^"]+\.(?:js|css))"/g)) {
+      for (const match of body.matchAll(/(?:src|href)="([^"]+\.(?:js|css|woff2))"/g)) {
         assetUrls.add(new URL(match[1], origin.origin).toString());
       }
     }

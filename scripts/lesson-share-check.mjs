@@ -47,7 +47,7 @@ try {
   await page.click('[data-action="toggle-qr-modal"]');
   await page.click('[data-action="toggle-qr-modal"]');
   await page.evaluate(() => window.resolveCopy());
-  assert.equal(await page.locator('#copy-share-btn').innerText(), '📋 수업 주소 복사');
+  assert.equal(await page.locator('#copy-share-btn').innerText(), '수업 주소 복사');
   await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined }));
   await page.click('#copy-share-btn');
   await page.waitForFunction(() => document.querySelector('#qr-modal-box').textContent.includes('복사하지 못했습니다'));

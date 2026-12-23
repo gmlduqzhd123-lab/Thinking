@@ -129,6 +129,7 @@ Thinking/
 ## 라이선스
 
 이 프로젝트의 라이선스 정보는 저장소 루트를 참고하세요. 사용된 ONNX 모델은 원 저장소의 Apache-2.0 라이선스를 따릅니다.
+화면 글꼴(`src/fonts/`)은 Pretendard에서 앱이 쓰는 글자만 남긴 것으로, [SIL OFL 1.1](src/fonts/OFL.txt)을 따릅니다. 화면 글에 새 글자가 생기면 `scripts/subset-font.py`로 다시 만듭니다.
 
 ---
 
