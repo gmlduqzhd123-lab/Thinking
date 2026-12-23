@@ -10,7 +10,7 @@ const html = await readFile(join(dist, 'lesson.html'), 'utf8');
 if (!html.includes('<title>생각의 갈림길 AI · 단위분수 비교 수업</title>')) throw new Error('Missing lesson page title');
 const references = [...html.matchAll(/(?:src|href)="(\/Thinking\/assets\/[^"\s]+)"/g)].map(match => match[1]);
 const assets = [...new Set(references.map(reference => reference.split('/').at(-1)))];
-if (assets.length !== 4 || !assets.some(name => /^lesson-.+\.js$/.test(name)) || !assets.some(name => /^lesson-.+\.css$/.test(name)) || !assets.some(name => /^(?:modulepreload-polyfill|constants)-.+\.js$/.test(name))) throw new Error('Unexpected lesson asset graph');
+if (assets.length !== 5 || !assets.some(name => /^thinking-sans-.+\.woff2$/.test(name)) || !assets.some(name => /^lesson-.+\.js$/.test(name)) || !assets.some(name => /^lesson-.+\.css$/.test(name)) || !assets.some(name => /^(?:modulepreload-polyfill|constants)-.+\.js$/.test(name))) throw new Error('Unexpected lesson asset graph');
 if (!assets.some(name => /^qr-encoder-.+\.js$/.test(name))) throw new Error('Missing local QR encoder');
 if (assets.some(name => basename(name) !== name)) throw new Error('Unexpected asset path');
 try { await readdir(target); throw new Error('Stage directory already exists'); } catch (error) { if (error.code !== 'ENOENT') throw error; }
@@ -23,7 +23,7 @@ const PUBLIC_FILES = ['manifest.webmanifest', 'qr.svg', 'og-image.jpg', 'icons/i
 await mkdir(join(target, 'icons'), { recursive: true });
 for (const file of PUBLIC_FILES) await copyFile(join(dist, file), join(target, file));
 const staged = await readdir(join(target, 'assets'));
-if (staged.length !== 4) throw new Error('Staged asset count mismatch');
+if (staged.length !== 5) throw new Error('Staged asset count mismatch');
 // 오프라인용 sw.js: 방금 게시 폴더에 담은 수업 화면 파일만 저장 목록에 넣고, 내용이 바뀌면 버전도 바뀐다.
 const offlineFiles = ['', 'index.html', 'lesson.html', 'manifest.webmanifest', 'icons/favicon-32.png', ...staged.map(name => `assets/${name}`)];
 const template = await readFile(resolve(import.meta.dirname, '../src/service-worker.js'), 'utf8');

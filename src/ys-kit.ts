@@ -1,4 +1,4 @@
-// 📲 앱 설치 — 엽쌤의 다른 앱과 같은 상단 버튼 (패들렛 정리함 방식을 옮김). 📱 QR은 lesson.ts의 수업 QR이 맡는다.
+// 앱 설치 — 엽쌤의 다른 앱과 같은 상단 버튼 (패들렛 정리함 방식을 옮김). QR은 lesson.ts의 수업 QR이 맡는다.
 // CSP(script-src·style-src 'self')를 지키려고 인라인 스타일 없이 <dialog>와 lesson.css 클래스만 쓴다.
 // 브라우저 정보만 읽고, 캐시·localStorage 등 기기 저장소는 쓰지 않는다 (CLAUDE.md 보호 규칙).
 
@@ -39,7 +39,7 @@ export function installGuide(env: InstallEnv): InstallGuide {
     case "mac-safari":
       return { lead: null, external: null, steps: ["Safari 메뉴 막대의 ‘파일’ 메뉴(또는 공유 버튼)를 누르세요.", "‘Dock에 추가’를 누르세요."], note: null };
     default:
-      return { lead: null, external: null, steps: ["주소창 오른쪽의 설치 아이콘(⊕ 또는 🖥️)을 누르세요.", "안 보이면 오른쪽 위 ⋮ 메뉴 → ‘앱 설치’(엣지는 ⋯ → 앱 → ‘이 사이트를 앱으로 설치’)를 누르세요."], note: "이미 설치했다면 바탕화면이나 시작 메뉴에서 열 수 있어요." };
+      return { lead: null, external: null, steps: ["주소창 오른쪽의 설치 아이콘(모니터에 ↓ 모양)을 누르세요.", "안 보이면 오른쪽 위 ⋮ 메뉴 → ‘앱 설치’(엣지는 ⋯ → 앱 → ‘이 사이트를 앱으로 설치’)를 누르세요."], note: "이미 설치했다면 바탕화면이나 시작 메뉴에서 열 수 있어요." };
   }
 }
 
@@ -85,7 +85,7 @@ function closeButton(dialog: HTMLDialogElement): HTMLButtonElement {
 
 function installDialog(guide: InstallGuide): HTMLDialogElement {
   document.getElementById('ys-install-dialog')?.remove();
-  const dialog = makeDialog('ys-install-dialog', '📲 앱으로 설치하기');
+  const dialog = makeDialog('ys-install-dialog', '앱으로 설치하기');
   if (guide.lead) dialog.append(el('p', 'ys-dialog-sub', guide.lead));
   if (guide.external) {
     const a = el('a', 'ys-dialog-close', guide.external);

@@ -276,7 +276,7 @@ async function testLessonFeatures(browser) {
   const afterPick = await transferView();
   log('3단계 응용 문제: 고르기 전에는 조각 크기를 숨기고 고른 뒤 표시',
     JSON.stringify(beforePick) === '{"cut":0,"whole":2,"icons":0,"tools":0}' && JSON.stringify(afterTap) === JSON.stringify(beforePick)
-    && JSON.stringify(afterPick) === '{"cut":2,"whole":0,"icons":2,"tools":3}', JSON.stringify([beforePick, afterTap, afterPick]));
+    && JSON.stringify(afterPick) === '{"cut":2,"whole":0,"icons":0,"tools":3}', JSON.stringify([beforePick, afterTap, afterPick]));
   await page.click('button[data-action="toggle-numberline"]');
   log('응용 문제 수직선 모형 전환 작동', (await page.locator('.fraction-numberline').count()) === 2);
   await page.click('button[data-action="toggle-cup"]');
@@ -347,11 +347,12 @@ async function testLessonFeatures(browser) {
   log('재미 개선 #9: 다음 이야기 도전하기 버튼으로 즉시 다음 주제(1/4 vs 1/7) 시작', nextUnitH2?.includes('1/4과 1/7') ?? false);
 
   // 제로클러터 10대 전략 추가 검증 (미니 분수 아이콘, 수업 QR 모달, 깜짝 분수 뽑기, SVG 직접 터치, 1:1 대결 모드, 프리젠터 리모컨 키)
-  const miniFracHidden = await page.locator('.mini-frac-svg').count();
+  const cuts = () => page.locator('.think-grid .bar-pair .bar-gap').count();
+  const cutsHidden = await cuts();
   await page.click('button[data-action="toggle-spoiler"]');
-  const miniFracHint = await page.locator('.mini-frac-svg').count();
+  const cutsHint = await cuts();
   await page.click('button[data-action="toggle-spoiler"]');
-  log('1단계 보기 버튼 미니 막대: 기본은 숨김(정답 노출 방지), 눈금 힌트를 켤 때만 표시', miniFracHidden === 0 && miniFracHint === 2, `${miniFracHidden}개 → ${miniFracHint}개`);
+  log('1단계 막대: 기본은 자르지 않음(정답 노출 방지), 눈금 힌트를 켤 때만 나눈 칸 표시', cutsHidden === 0 && cutsHint > 0 && await cuts() === 0, `${cutsHidden}개 → ${cutsHint}개`);
 
   await page.click('#qr-share-btn');
   const qrVisible = await page.locator('#qr-modal-box').isVisible();
@@ -373,7 +374,7 @@ async function testLessonFeatures(browser) {
 
   await page.keyboard.press('PageDown');
   const afterPgDnH2 = await page.locator('#step h2').textContent();
-  log('제로클러터 전략 #9: 무선 프리젠터 PageDown 키로 다음 단계(② 직접 실험하기) 즉시 이동', afterPgDnH2?.includes('② 직접 실험하기') ?? false);
+  log('제로클러터 전략 #9: 무선 프리젠터 PageDown 키로 다음 단계(직접 실험하기) 즉시 이동', afterPgDnH2?.includes('직접 실험하기') ?? false);
 
   await page.click('button[data-explore-tab="concept"]');
   await page.locator('[data-fill-slice="3"]').focus();
@@ -383,7 +384,7 @@ async function testLessonFeatures(browser) {
   const conceptTabBeforeFull = await page.locator('button[data-explore-tab="concept"]').textContent();
   await page.click('button[data-action="fill-piece-full"]');
   const conceptTabDone = await page.locator('button[data-explore-tab="concept"]').textContent();
-  log('제로클러터 전략 #1·#7 & 추가보완 #3·#6: SVG 키보드(Enter)/터치 조작 및 실험 탭 완료(✅) 배지 실시간 동기화', (fillAfterSliceTouch?.includes('3/') ?? false) && (conceptTabDone?.includes('✅') ?? false), `탭="${conceptTabBeforeFull?.trim()} -> ${conceptTabDone?.trim()}"`);
+  log('제로클러터 전략 #1·#7 & 추가보완 #3·#6: SVG 키보드(Enter)/터치 조작 및 실험 탭 완료(✓) 표시 실시간 동기화', (fillAfterSliceTouch?.includes('3/') ?? false) && (conceptTabDone?.includes('✓') ?? false), `탭="${conceptTabBeforeFull?.trim()} -> ${conceptTabDone?.trim()}"`);
 
   await page.keyboard.press('PageDown');
   await page.click('[data-fold-title="games"]');
@@ -705,7 +706,8 @@ async function testNumberLineText(browser) {
     await page.click('button[data-step-index="1"]');
     await page.click('button[data-explore-tab="life"]');
     await page.click('button[data-action="flag-all"]');
-    const flags = await measure('.flag-line-figure svg');
+    const flags = await measure('.flag-line-figure > svg');
+    const cloths = await page.locator('.flag-line-figure .flag-cloth').count();
     await page.click('.flag-line-figure g[data-svg-flag="3"] text');
     const tapped = await page.locator('.flag-line-figure g[data-svg-flag]').count();
     await page.click('button[data-step-index="2"]');
@@ -713,10 +715,10 @@ async function testNumberLineText(browser) {
     await page.click('button[data-action="toggle-numberline"]');
     const lines = await measure('.fraction-numberline svg');
     await context.close();
-    return { count: flags.count + lines.count, tapped, bad: [...flags.bad, ...lines.bad].map(b => `${width}px ${b}`) };
+    return { count: flags.count + lines.count, cloths, tapped, bad: [...flags.bad, ...lines.bad].map(b => `${width}px ${b}`) };
   }));
   const bad = results.flatMap(r => r.bad);
-  log('수직선 글씨: 모든 화면에서 16px 이상·겹침과 잘림 없음·명암비 4.5 이상', results.every(r => r.count === 25) && bad.length === 0, `${results.map(r => r.count).join('/')}개 확인${bad.length ? `, 문제 ${bad.length}개: ${bad.join(', ')}` : ''}`);
+  log('수직선 글씨: 모든 화면에서 16px 이상·겹침과 잘림 없음·명암비 4.5 이상', results.every(r => r.count === 20 && r.cloths === 5) && bad.length === 0, `${results.map(r => r.count).join('/')}개 확인${bad.length ? `, 문제 ${bad.length}개: ${bad.join(', ')}` : ''}`);
   log('수직선 깃발 그림을 직접 눌러 빼기 작동', results.every(r => r.tapped === 4), results.map(r => r.tapped).join('/'));
 }
 
@@ -754,7 +756,7 @@ async function testThinkOrder(browser) {
       const range = document.createRange();
       range.selectNodeContents(b);
       const [text, box] = [range.getBoundingClientRect(), b.getBoundingClientRect()];
-      return text.left < box.left || text.right > box.right || box.height > 90;
+      return text.left < box.left || text.right > box.right || box.height > 110;
     }).map(b => b.textContent));
     await context.close();
     return spilled.map(t => `${width}px ${t}`);
@@ -950,6 +952,79 @@ async function testStackedFractions(browser) {
   log('세로 분수: 읽어주기와 화면 읽기에서 "5분의 1"로 읽음', results.every(r => r.spoken.includes('5분의 1') && !r.spoken.includes('/')), `"${results[0].spoken}"`);
 }
 
+// 새 디자인: 글꼴이 실제로 실리고, 그림 문자가 없고, 모든 글씨가 밝은·어두운 화면에서 읽혀야 한다
+async function testDesign(browser) {
+  const results = await Promise.all([['light', 390], ['dark', 390], ['light', 820], ['dark', 1280]].map(async ([colorScheme, width]) => {
+    const page = await browser.newPage({ viewport: { width, height: 844 }, colorScheme, bypassCSP: true });
+    await page.goto(`${BASE}lesson.html`, { waitUntil: 'load' });
+    await page.addStyleTag({ content: '*{transition:none!important;animation:none!important}' });
+    const font = await page.evaluate(async () => {
+      await document.fonts.ready;
+      const wide = f => { const c = document.createElement('canvas').getContext('2d'); c.font = `700 40px ${f}`; return c.measureText('생각의 갈림길 1/3').width; };
+      return [...document.fonts].some(f => f.family.includes('Thinking Sans') && f.status === 'loaded') && wide("'Thinking Sans', monospace") !== wide('monospace');
+    });
+    const header = await page.evaluate(() => {
+      const boxes = [...document.querySelectorAll('header h1, header button')].filter(e => e.checkVisibility()).map(e => e.getBoundingClientRect());
+      return { rows: new Set(boxes.map(b => Math.round((b.top + b.bottom) / 2 / 8))).size, small: boxes.slice(1).filter(b => b.width < 40 || b.height < 44).length, unnamed: [...document.querySelectorAll('header button')].filter(b => !b.getAttribute('aria-label')).length };
+    });
+    const bad = new Set();
+    let checked = 0;
+    const scan = async step => {
+      const r = await page.evaluate(() => {
+        const rgb = c => c.match(/[\d.]+/g).map(Number);
+        const lum = c => rgb(c).slice(0, 3).map(v => v / 255).map(v => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((t, v, i) => t + v * [0.2126, 0.7152, 0.0722][i], 0);
+        const app = document.querySelector('#lesson-app');
+        const low = [];
+        let count = 0;
+        const walker = document.createTreeWalker(app, NodeFilter.SHOW_TEXT);
+        while (walker.nextNode()) {
+          const el = walker.currentNode.parentElement;
+          if (!walker.currentNode.data.trim() || el.closest('svg, .sr-only') || !el.checkVisibility()) continue;
+          let box = el;
+          while (box.parentElement && (rgb(getComputedStyle(box).backgroundColor)[3] ?? 1) === 0) box = box.parentElement;
+          const [a, b] = [lum(getComputedStyle(el).color), lum(getComputedStyle(box).backgroundColor)].sort((x, y) => y - x);
+          count++;
+          if ((a + 0.05) / (b + 0.05) < 4.5) low.push(`${walker.currentNode.data.trim().slice(0, 14)} ${((a + 0.05) / (b + 0.05)).toFixed(1)}`);
+        }
+        const emoji = [...new Set((app.innerHTML.match(/\p{Extended_Pictographic}/gu) ?? []).filter(c => c !== '©'))];
+        return { count, bad: [...low, ...emoji.map(e => `그림 문자 ${e}`)] };
+      });
+      checked += r.count;
+      r.bad.forEach(b => bad.add(`${colorScheme} ${width} ${step}: ${b}`));
+    };
+    const open = () => page.evaluate(() => document.querySelectorAll('details').forEach(d => { d.open = true; }));
+    const click = s => page.locator(s).first().click();
+    await click('[data-pick-choice="B"]');
+    await click('[data-conf-level="mid"]');
+    await click('[data-reason="1"]');
+    await click('#qr-share-btn');
+    await open();
+    await click('[data-action="pick-group"]');
+    await scan('1단계');
+    await click('#qr-share-btn');
+    await click('button[data-step-index="1"]');
+    await click('[data-explore-tab="all"]');
+    for (const a of ['toggle-overlap', 'toggle-trap', 'toggle-reallife', 'flag-all']) await click(`button[data-action="${a}"]`);
+    await scan('2단계');
+    await click('button[data-step-index="2"]');
+    await click('[data-pick-poll="again"][data-pick-choice="A"]');
+    await click('[data-pick-poll="transfer"][data-pick-choice="B"]');
+    await open();
+    await click('#duel-battle-toggle');
+    await scan('3단계');
+    await click('button[data-step-index="3"]');
+    await open();
+    await click('[data-rule-choice="bigger"]');
+    await scan('4단계');
+    await page.close();
+    return { width, font, header, checked, bad: [...bad] };
+  }));
+  const bad = results.flatMap(r => r.bad);
+  log('디자인: 앱 글꼴이 실제로 실림', results.every(r => r.font));
+  log('디자인: 머리글이 한 줄이고 단추마다 이름과 누를 자리가 있음', results.every(r => r.header.rows === 1 && r.header.small === 0 && r.header.unnamed === 0), JSON.stringify(results.map(r => r.header)));
+  log('디자인: 모든 단계에 그림 문자가 없고 글씨 명암비 4.5 이상(밝은·어두운 화면)', results.every(r => r.checked > 300) && bad.length === 0, `${results.map(r => r.checked).join('/')}개 확인${bad.length ? `, 문제 ${bad.length}개: ${bad.slice(0, 14).join(', ')}` : ''}`);
+}
+
 // 학생 화면에는 3학년이 읽기 어려운 말을 쓰지 않는다 (선생님 도구 안쪽은 제외)
 async function testPlainWords(browser) {
   const hard = ['브릿지', '마스터', '차시', '퍼펙트', '콤보', '랜덤', '라운드', '등분할', '불공평', '진분수', ' vs ', '비슷해요', '🥖'];
@@ -1090,6 +1165,7 @@ try {
   await testResultFold(browser);
   await testStackedFractions(browser);
   await testPlainWords(browser);
+  await testDesign(browser);
   await testRememberedSettings(browser);
   await testLessonAiPanelFeatures(browser);
 } finally {

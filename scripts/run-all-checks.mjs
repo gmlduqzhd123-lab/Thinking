@@ -53,6 +53,10 @@ function checkBundleSizes() {
   if (cssSizeKb > 40) {
     throw new Error(`lesson CSS 번들 크기(${cssSizeKb.toFixed(1)}KB)가 상한(40KB)을 초과했습니다.`);
   }
+  const font = files.find(f => /^thinking-sans-.+\.woff2$/.test(f));
+  if (!font || statSync(join(assetsDir, font)).size > 100 * 1024) {
+    throw new Error('앱 글꼴(thinking-sans)이 없거나 상한(100KB)을 초과했습니다.');
+  }
   console.log(`✅ 번들 용량 정상: ${lessonJs} (${jsSizeKb.toFixed(1)}KB), ${lessonCss} (${cssSizeKb.toFixed(1)}KB)`);
 }
 
