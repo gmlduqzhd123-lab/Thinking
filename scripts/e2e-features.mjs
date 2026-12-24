@@ -1332,13 +1332,14 @@ async function testAnswerLook(browser) {
 /** QR로 들어왔다가 다른 페이지에 갔다 '뒤로' 돌아와도 같은 문제여야 한다. 브라우저의 진짜 '뒤로' 저장 화면(bfcache)을 켜고 본다. */
 async function testBackKeepsQrLesson(options) {
   const browser = await chromium.launch({ ...options, ignoreDefaultArgs: ['--disable-back-forward-cache'] });
-  // [주소, 돌아왔을 때 이야기, 두 분모, 떠나기 전에 더 누를 것]. 고른 답은 비고, 묻던 창도 남지 않아야 한다.
+  // [주소, 돌아왔을 때 이야기, 두 분모, 떠나기 전에 더 누를 것]. 고른 답은 비고, 열어 둔 창도 남지 않아야 한다.
   const cases = [
     ['?topic=2&pair=3-8', '깜짝 분수', '3,8'],
     ['?topic=2', '피자', '4,7'],
     ['?unit=M03&scale=large', '색테이프', '2,6'],
     ['?topic=2&pair=3-8', '깜짝 분수', '3,8', '[data-unit-id="M01"]'],
     ['?topic=2&pair=3-8', '깜짝 분수', '3,8', '[data-vote-poll="first"][data-vote-choice="A"][data-vote-delta="1"]', '[data-unit-id="M01"]'],
+    ['?topic=2&pair=3-8', '깜짝 분수', '3,8', '[data-unit-id="M03"]', '[data-action="ys-install"]'],
     ['?topic=9&pair=8-3', '초코바', '3,5'],
     ['', '초코바', '3,5', '#random-unit-btn'],
   ];
@@ -1371,6 +1372,49 @@ async function testBackKeepsQrLesson(options) {
   } finally {
     await browser.close();
   }
+}
+
+/** 카카오톡 안에서 '브라우저로 열기'를 눌러도 지금 보는 문제가 열려야 한다. 주소에는 이야기·분수·큰글씨만 담는다. */
+async function testKakaoKeepsLesson(browser) {
+  const android = 'Mozilla/5.0 (Linux; Android 14; SM-S918N; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/131.0.0.0 Mobile Safari/537.36 KAKAOTALK 10.4.0';
+  const iphone = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 KAKAOTALK 10.4.0';
+  // [기기, 연 주소, 넘길 주소의 뒷부분, 먼저 누를 것]
+  const cases = [
+    [android, '?topic=2&pair=3-8', '?topic=2&pair=3-8'],
+    [iphone, '?topic=3&scale=large', '?topic=3&scale=large'],
+    [android, '?utm_source=kakao&topic=2&name=%ED%95%99%EC%83%9D#memo', '?topic=2'],
+    [iphone, '?topic=2&pair=3-8', '?topic=3', '[data-unit-id="M03"]'],
+    [android, '', '?topic=1'],
+  ];
+  const lesson = page => page.evaluate(() => [
+    document.querySelector('.unit-card-bar [aria-pressed="true"]')?.textContent.trim(),
+    ...[...document.querySelectorAll('[data-pick-poll="first"]')].map(c => c.textContent.replace(/\s/g, '')),
+    document.documentElement.dataset.scale ?? '',
+  ].join('|'));
+  const wrong = (await Promise.all(cases.map(async ([userAgent, query, passed, tap]) => {
+    const context = await browser.newContext({ userAgent, viewport: { width: 390, height: 844 } });
+    const page = await context.newPage();
+    await page.goto(`${BASE}lesson.html${query}`, { waitUntil: 'domcontentloaded' });
+    if (tap) await page.click(tap);
+    const shown = await lesson(page);
+    await page.click('[data-pick-poll="first"][data-pick-choice="A"]');
+    await page.click('[data-action="ys-install"]');
+    const link = page.locator('#ys-install-dialog a');
+    const [label, href] = [await link.textContent(), await link.getAttribute('href')];
+    // 카카오톡처럼 url 값만 꺼낸다. 주소가 제대로 싸여 있지 않으면 분수가 떨어져 나간다.
+    const [scheme, target] = [href.split('?url=')[0], new URL(href).searchParams.get('url') ?? ''];
+    await context.close();
+    const other = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const reopened = await other.newPage();
+    await reopened.goto(target, { waitUntil: 'domcontentloaded' });
+    const opened = await lesson(reopened);
+    const answers = await reopened.locator('[data-pick-poll="first"][aria-pressed="true"]').count();
+    await other.close();
+    const right = scheme === 'kakaotalk://web/openExternal' && label === (userAgent === iphone ? 'Safari로 열기' : '브라우저로 열기')
+      && target === `${BASE}lesson.html${passed}` && opened === shown && answers === 0;
+    return right ? '' : `${query} ${tap ?? ''}: ${label} ${href} — ${shown} → ${opened}`;
+  }))).filter(Boolean);
+  log('카카오톡에서 브라우저로 열어도 지금 보는 문제가 열리고, 답과 다른 주소 정보는 넘기지 않음', wrong.length === 0, wrong.join(' / '));
 }
 
 async function testRememberedSettings(browser) {
@@ -1475,6 +1519,7 @@ try {
   await testDoubleTap(browser);
   await testAnswerLook(browser);
   await testBackKeepsQrLesson(launchOptions);
+  await testKakaoKeepsLesson(browser);
   await testRememberedSettings(browser);
   await testLessonAiPanelFeatures(browser);
 } finally {
