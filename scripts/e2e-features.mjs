@@ -1446,12 +1446,16 @@ async function testBackKeepsQrLesson(options) {
       await page.evaluate(() => { for (const d of document.querySelectorAll('.teacher-tools, .class-poll-details')) d.open = true; });
       for (const tap of taps) await page.click(tap);
       const left = await seen();
-      if (taps.length < 2) await page.click('[data-step-index="2"]'); // 3단계에서 떠나도 1단계로 돌아온다
+      if (taps.length < 2) { // 3단계를 내려 보다 떠나도 1단계 맨 위로 돌아온다
+        await page.click('[data-step-index="2"]');
+        await page.evaluate(() => scrollTo(0, 9999));
+      }
       await page.goto(`${BASE}manifest.webmanifest`);
       await page.evaluate(() => { setTimeout(() => history.back(), 0); });
       // 브라우저 기록도 1단계로 돌아와야, 다음 '뒤로'가 없는 단계를 거치지 않는다
       const cameBack = await page.waitForFunction(() => window.cameBack === true && !history.state, null, { timeout: 5000 }).then(() => true, () => false);
       const back = await seen();
+      if (await page.evaluate(() => scrollY) > 0) back.answers = '맨 위가 아님';
       await page.close();
       const changed = taps.length === 2 ? left.asking === 1 : taps.length === 1 ? left.story !== opened.story : left.answers === 1;
       return right(opened) && changed && cameBack && right(back) ? '' : `${[query, ...taps].join(' ')}: 뒤로=${cameBack} ${JSON.stringify([opened, left, back])}`;
@@ -1476,6 +1480,8 @@ async function testDeviceBack(browser) {
     ['다시 하기', [tab(3), 'button[data-action="restart"]', next, '뒤로', '뒤로'], '41210'],
     ['다음 이야기', [tab(3), 'button[data-action="next-unit"]', '뒤로'], '410'],
     ['새로고침', [tab(2), '새로고침', next, '뒤로', '뒤로'], '31210'],
+    ['새로고침하고 바로', [tab(2), '새로고침', '뒤로'], '310'],
+    ['기록을 옮기는 사이에 또 누르기', [[tab(3), tab(0), tab(2)], '뒤로', '뒤로', '뒤로'], '3210'],
   ];
   const wrong = (await Promise.all(cases.map(async ([name, acts, want], i) => {
     const page = await browser.newPage({ viewport: i % 2 ? { width: 390, height: 844 } : { width: 1280, height: 800 } });
@@ -1493,6 +1499,7 @@ async function testDeviceBack(browser) {
       if (act === '뒤로') await page.goBack();
       else if (act === '앞으로') await page.goForward();
       else if (act === '새로고침') await page.reload({ waitUntil: 'load' });
+      else if (Array.isArray(act)) await page.evaluate(all => { for (const s of all) document.querySelector(s).click(); }, act);
       else if (/^(Page|Alt)/.test(act)) await page.keyboard.press(act);
       else await page.locator(act).first().evaluate(e => e.click());
       for (let t = 0; t < 40 && await step() !== Number(want[n]); t++) await page.waitForTimeout(25);
@@ -1535,6 +1542,25 @@ async function testDeviceBack(browser) {
   await page.close();
   const lost = kept.filter(k => k !== true);
   log("기기의 '뒤로'로 가도 고른 답과 거수 기록이 그대로이고 묻는 창은 닫힘", lost.length === 0, lost.join(' / '));
+
+  // 인터넷이 느려 글꼴이 아직 안 왔을 때: 화면은 이미 쓸 수 있으므로 '뒤로'도 앞 단계로 가야 한다
+  const slow = await browser.newPage();
+  let release = () => {};
+  const held = new Promise(resolve => { release = resolve; });
+  await slow.route('**/*.woff2', async route => { await held; await route.continue().catch(() => {}); });
+  await slow.goto(`${BASE}lesson.html`, { waitUntil: 'commit' });
+  await slow.click(tab(2));
+  const now = () => slow.evaluate(() => [document.readyState, document.querySelector('[data-step-index][aria-current="step"]')?.dataset.stepIndex, history.state?.['thinking-step']].join());
+  const early = [await now()];
+  await slow.evaluate(() => { if (history.state) history.back(); });
+  await slow.waitForTimeout(150);
+  early.push(await now());
+  release();
+  await slow.waitForLoadState('load');
+  await slow.waitForTimeout(100);
+  early.push(await now());
+  await slow.close();
+  log("화면이 다 열리기 전에도 기기의 '뒤로'가 앞 단계로 감", early.join(' ') === 'interactive,2,2 interactive,1,1 complete,1,1', early.join(' '));
 }
 
 /** 카카오톡 안에서 '브라우저로 열기'를 눌러도 지금 보는 문제가 열려야 한다. 주소에는 이야기·분수·큰글씨만 담는다. */

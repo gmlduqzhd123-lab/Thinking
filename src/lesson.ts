@@ -1321,7 +1321,9 @@ function goToStep(idx: number) {
 // 브라우저 기록을 단계와 맞춰 쌓는다. 3단계라면 1→2→3이 쌓여 있어 '뒤로'가 늘 바로 앞 단계로 가고, 1단계에서만 앱을 나간다.
 // 기록에는 단계 번호만 남기고 답은 남기지 않는다. 주소도 바꾸지 않는다.
 const STEP_KEY = 'thinking-step';
-let historyBusy = true; // 화면을 여는 중이거나, 나가는 중이거나, 기록을 옮기는 중
+// 기록을 옮기는 중이거나 나가는 중. 2~4단계에서 새로고침했으면 다 열린 뒤에 1단계로 맞춘다.
+// 새로 열었을 때는 바로 쌓는다. 인터넷이 느리면 다 열리기 전에도 단계를 옮길 수 있다.
+let historyBusy = !!history.state;
 
 const historyStep = (): number => Number(history.state?.[STEP_KEY]) || 0;
 
@@ -2040,11 +2042,12 @@ window.addEventListener('pagehide', () => {
   historyBusy = true; // 나가는 중에는 기록을 옮기지 않는다
   resetSession();
 });
-// 처음 열 때도 온다. 3단계에서 새로고침하면 화면은 1단계로 돌아가므로 기록도 1단계로 맞춘다.
+// 처음 열 때도 온다. 새로고침하면 화면은 1단계로 돌아가므로 기록도 1단계로 맞춘다.
 window.addEventListener('pageshow', event => {
   historyBusy = false;
-  if (event.persisted) resetSession();
-  else syncHistory();
+  if (!event.persisted) return syncHistory();
+  resetSession();
+  window.scrollTo?.({ top: 0 });
 });
 window.addEventListener('popstate', () => {
   if (historyBusy) {
