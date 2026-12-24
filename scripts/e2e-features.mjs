@@ -841,6 +841,8 @@ async function testExploreControls(browser) {
       if (new Set([...box.querySelectorAll('[data-quick-denom]')].map(b => Math.round(b.getBoundingClientRect().top))).size !== 1) out.push('인원 버튼이 여러 줄');
       const span = Math.round(rect('#explore-cmp-badge').bottom - box.getBoundingClientRect().top);
       if (isPhone && span > innerHeight) out.push(`비교 결과까지 ${span}px`);
+      const long = document.documentElement.scrollHeight - innerHeight;
+      if (document.documentElement.hasAttribute('data-board') && long > 0) out.push(`결과가 나온 칠판 스크롤 ${long}px`);
       if (document.documentElement.scrollWidth > innerWidth) out.push('가로 넘침');
       return out;
     }, width === 390);
@@ -875,7 +877,7 @@ async function testExploreHidesAnswer(browser) {
     });
     const hidden = (now, when) => {
       say(now.bars === `${small},${small}` && now.widths[0] === now.widths[1], `${when} 막대 ${now.bars}`);
-      say(!/[<>=]|더큽니다|작아지|작아집|더길|더깁/.test(now.step), `${when} 답이 보임 "${now.step.match(/.{0,14}([<>=]|더큽니다|작아지|작아집|더길|더깁).{0,14}/)?.[0]}"`);
+      say(!/[<>=]|더큽니다|더작|작아지|작아집|더길|더깁/.test(now.step), `${when} 답이 보임 "${now.step.match(/.{0,14}([<>=]|더큽니다|더작|작아지|작아집|더길|더깁).{0,14}/)?.[0]}"`);
       say(now.badge === `${small}명보다많은사람이나누면한조각이커질까요,작아질까요?` && now.people === `${small}명이나눔(1/${small})`, `${when} 글 ${now.badge} ${now.people}`);
       say(now.on === ([2, 3, 5, 8, 12].includes(small) ? String(small) : '') && now.found === '' && !now.done, `${when} 버튼 ${now.on} 발견 "${now.found}" 완료 ${now.done}`);
     };
@@ -902,17 +904,17 @@ async function testExploreHidesAnswer(browser) {
     for (let d = small; d < big; d++) {
       await page.click('[data-action="more"]');
       const now = await look();
-      say(now.badge.startsWith(`크기비교:1/${small}>1/${d + 1}(`) && now.bars === `${small},${d + 1}` && now.widths[0] > now.widths[1] && now.found.includes('발견2') && now.done, `${d + 1}명 ${now.badge} ${now.bars}`);
+      say(now.badge === `크기비교:1/${small}>1/${d + 1}(${small}등분한조각이${d + 1}등분한조각보다더큽니다)` && now.bars === `${small},${d + 1}` && now.widths[0] > now.widths[1] && now.found.includes('발견2') && now.done, `${d + 1}명 ${now.badge} ${now.bars}`);
     }
     // 다른 단계에 다녀와도 바꾼 인원이 그대로이고, 되돌리면 같다고 나온다
     await step(2);
     await step(1);
     say((await look()).bars === `${small},${big}`, '다녀온 뒤 막대');
     for (let d = big; d > small; d--) await page.click('[data-action="less"]');
-    say((await look()).badge.startsWith(`크기비교:1/${small}=1/${small}(`), '되돌린 뒤 비교');
+    say((await look()).badge === `크기비교:1/${small}=1/${small}(두조각의크기가같습니다)`, '되돌린 뒤 비교');
     if (small > 2) {
       await page.click('[data-action="less"]');
-      say((await look()).badge.startsWith(`크기비교:1/${small}<1/${small - 1}(`), '줄인 뒤 비교');
+      say((await look()).badge === `크기비교:1/${small}<1/${small - 1}(${small - 1}등분한조각이${small}등분한조각보다더큽니다)`, '줄인 뒤 비교');
     }
     await step(3);
     await page.click('[data-action="restart"]');
@@ -1092,7 +1094,7 @@ async function testDesign(browser) {
     await click('#qr-share-btn');
     await click('button[data-step-index="1"]');
     await click('[data-explore-tab="all"]');
-    for (const a of ['toggle-overlap', 'toggle-trap', 'toggle-reallife', 'flag-all']) await click(`button[data-action="${a}"]`);
+    for (const a of ['toggle-overlap', 'more', 'toggle-trap', 'toggle-reallife', 'flag-all']) await click(`button[data-action="${a}"]`);
     await scan('2단계');
     await click('button[data-step-index="2"]');
     await click('[data-pick-poll="again"][data-pick-choice="A"]');
