@@ -24,6 +24,15 @@ export function percentagePointChange(first: number, second: number, participant
   return ((second - first) / participants) * 100;
 }
 
+/**
+ * 보기 A·B에 놓을 순서. 정답 자리를 외우지 못하게 분수마다 다르다.
+ * 거수 투표에서 칠판과 학생 화면의 A·B가 같도록, 무작위가 아니라 분수로만 정한다.
+ * 3·7·4는 이야기 3개와 깜짝 분수에서 A와 B가 고르게 나오도록 고른 수이다.
+ */
+export function choiceOrder(bigger: number, smaller: number): [number, number] {
+  return (smaller * 3 - bigger) % 7 < 4 ? [smaller, bigger] : [bigger, smaller];
+}
+
 export function fractionSegments(denominator: number): { start: number; end: number }[] {
   if (!Number.isInteger(denominator) || denominator < 2 || denominator > 12) throw new RangeError('denominator must be 2–12');
   return Array.from({ length: denominator }, (_, index) => ({ start: index / denominator, end: (index + 1) / denominator }));
