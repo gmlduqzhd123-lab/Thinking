@@ -20,7 +20,7 @@ try {
   // 1단계: 단원 카드 1클릭 시작 + 처음 생각 고르기 + 이유 말풍선
   assert.doesNotMatch(await page.locator('body').innerText(), /M01|M02|M03/);
   assert.equal(await page.locator('.step-pill').count(), 4);
-  assert.match(await page.locator('#step h2').innerText(), /처음 생각 고르기/);
+  assert.match(await page.locator('#step h2').innerText(), /어느 쪽이 더 클까요\?/);
 
   await page.click('button[data-pick-poll="first"][data-pick-choice="B"]');
   assert.match(await page.locator('#poll-note').textContent(), /1\/5이 더 크다/);
@@ -66,7 +66,7 @@ try {
 
   // 새로고침 및 bfcache(pageshow) 시 메모리 초기화 검증
   await page.reload();
-  assert.match(await page.locator('#step h2').innerText(), /처음 생각 고르기/);
+  assert.match(await page.locator('#step h2').innerText(), /어느 쪽이 더 클까요\?/);
   await page.click('button[data-pick-poll="first"][data-pick-choice="A"]');
   await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
   assert.equal(await page.locator('#poll-note').count(), 0);

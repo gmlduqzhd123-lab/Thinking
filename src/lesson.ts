@@ -1,4 +1,4 @@
-import { CHOICES, choiceOrder, emptyCounts, parseParticipants, percentagePointChange, validateCounts, type Choice, type RawCounts } from './lesson-core';
+import { CHOICES, choiceOrder, emptyCounts, parseParticipants, percentagePointChange, validateCounts, withSubject, type Choice, type RawCounts } from './lesson-core';
 import { MAX_PARTICIPANTS, DENOMINATOR_MIN, DENOMINATOR_MAX } from './constants';
 import { topic as m01 } from './units/m01';
 import { topic as m02 } from './units/m02';
@@ -30,22 +30,10 @@ const phaseLabels: Record<Phase, string> = {
   result: '오늘의 발견',
 };
 
-const storyDilemmas: Record<string, { badge: string; lead: string; friend: string }> = {
-  M01: {
-    badge: '민수의 고민',
-    lead: '<strong>"3보다 5가 더 크니까 1/5 조각이 1/3보다 더 크지 않을까?"</strong>',
-    friend: '민수',
-  },
-  M02: {
-    badge: '서연이의 고민',
-    lead: '<strong>"4보다 7이 더 크니까 1/7 조각이 1/4보다 더 크지 않을까?"</strong>',
-    friend: '서연이',
-  },
-  M03: {
-    badge: '준호의 고민',
-    lead: '<strong>"2보다 6이 더 크니까 1/6 색테이프가 1/2보다 더 길지 않을까?"</strong>',
-    friend: '준호',
-  },
+const storyDilemmas: Record<string, { badge: string; friend: string }> = {
+  M01: { badge: '민수의 고민', friend: '민수' },
+  M02: { badge: '서연이의 고민', friend: '서연이' },
+  M03: { badge: '준호의 고민', friend: '준호' },
 };
 
 const teacherTalkPrompts: Record<Phase, string> = {
@@ -267,12 +255,22 @@ function talkDuration(): number {
   return TALK_DURATIONS[talkDurationIdx % TALK_DURATIONS.length];
 }
 
-function storyLeadForCurrent(firstA: number, firstB: number): string {
-  if (!customPair) {
-    return storyDilemmas[selectedUnitId]?.lead ?? storyDilemmas.M01.lead;
-  }
-  return `<strong>"${firstA}보다 ${firstB}이(가) 더 크니까 1/${firstB} 조각이 1/${firstA}보다 더 크지 않을까?"</strong>`;
+/** 1단계의 질문. 제목으로 크게 보이고 읽어주기에도 나온다. */
+function thinkQuestion(): string {
+  const [first, second] = activeDenominators().first;
+  const [a, b] = choiceOrder(first, second);
+  return `1/${a}과 1/${b}, 어느 쪽이 더 클까요?`;
 }
+
+/** 친구의 틀린 생각 */
+function storyLead(): string {
+  const [a, b] = activeDenominators().first;
+  const [piece, big] = selectedUnitId === 'M03' && !customPair ? ['색테이프가', '길지'] : ['조각이', '크지'];
+  return `"${a}보다 ${withSubject(b)} 더 크니까 1/${b} ${piece} 1/${a}보다 더 ${big} 않을까?"`;
+}
+
+const canSpeak = () => 'speechSynthesis' in window && 'SpeechSynthesisUtterance' in window;
+
 
 function stopTalkCountdown() {
   if (talkInterval) {
@@ -659,13 +657,13 @@ function renderThinkPhase(): string {
 
   return `<div class="unit-card-bar" role="group" aria-label="탐구할 분수 이야기 고르기">${unitCards}<button type="button" id="random-unit-btn" data-action="random-unit" class="secondary-btn random-unit-pill ${customPair ? 'unit-card-active' : ''}" aria-pressed="${customPair !== null}">깜짝 분수${customPair ? ` <small>(1/${firstA}과 1/${firstB})</small>` : ''}</button></div>
     <div class="step-card">
-      <h2 tabindex="-1">처음 생각 고르기 · 1/${leftD}과 1/${rightD} 비교</h2>
+      <h2 tabindex="-1">${thinkQuestion()}</h2>
       <div class="think-grid"><div>
       <div class="story-dilemma-card" role="region" aria-label="${story.badge}">
         <span class="story-badge">${story.badge}</span>
-        <p class="question-lead">${storyLeadForCurrent(firstA, firstB)}</p>
+        <p class="question-lead"><strong>${storyLead()}</strong></p>
         <button type="button" data-action="speak-story" class="secondary-btn tts-btn">읽어주기</button>
-        ${ttsSpoken ? '<p id="tts-status" class="tts-status" role="status">음성으로 읽어주었어요!</p>' : ''}
+        ${ttsSpoken ? `<p id="tts-status" class="tts-status" role="status">${canSpeak() ? '안 들리면 기기 소리를 켜 주세요.' : '이 브라우저에서는 소리로 읽을 수 없어요.'}</p>` : ''}
       </div>
       <div class="bar-pair">${bar(leftD, !spoilerPreview)}${bar(rightD, !spoilerPreview)}</div>
       ${renderChoiceButtons('first', firstA, firstB)}
@@ -1835,17 +1833,12 @@ app.addEventListener('click', async event => {
   } else if (action === 'speak-story') {
     ttsSpoken = true;
     playSound('click');
-    try {
-      const [fA, fB] = activeDenominators().first;
-      const plain = readFractions(storyLeadForCurrent(fA, fB).replace(/<[^>]+>/g, ''));
-      if ('speechSynthesis' in window && typeof SpeechSynthesisUtterance !== 'undefined') {
-        window.speechSynthesis.cancel();
-        const u = new SpeechSynthesisUtterance(plain);
-        u.lang = 'ko-KR';
-        window.speechSynthesis.speak(u);
-      }
-    } catch {
-      // 음성 합성 미지원 환경 무시
+    if (canSpeak()) {
+      stopSpeech();
+      const story = (storyDilemmas[selectedUnitId] ?? storyDilemmas.M01).badge;
+      const u = new SpeechSynthesisUtterance(readFractions(`${story}. ${storyLead().replace(/"/g, '')} ${thinkQuestion()}`));
+      u.lang = 'ko-KR';
+      window.speechSynthesis.speak(u);
     }
     render();
   } else if (action === 'toggle-model') {

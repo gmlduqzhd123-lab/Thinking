@@ -61,7 +61,7 @@ try {
   assert.equal(await page.locator('#lesson-ai-query').inputValue(), '');
   await page.goto('about:blank');
   await page.goBack();
-  assert.match(await page.locator('#step h2').innerText(), /처음 생각 고르기/);
+  assert.match(await page.locator('#step h2').innerText(), /어느 쪽이 더 클까요\?/);
   assert.deepEqual(errors, []);
   assert.ok(requests.every(request => request.method === 'GET' && new URL(request.url).origin === new URL(base).origin && !request.body));
   assert.ok(requests.every(request => !request.url.includes('example%40example.com') && !request.url.includes('5%EA%B0%80')));
