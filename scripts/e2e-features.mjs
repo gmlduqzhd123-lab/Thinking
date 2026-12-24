@@ -258,8 +258,7 @@ async function testLessonFeatures(browser) {
 
   await page.click('.class-poll-details[data-poll-details="again"] summary');
   await page.click('button[data-action="fill-sample"][data-target-poll="again"]');
-  const baChartVisible = await page.locator('#poll-before-after-chart').isVisible();
-  log('고도화 #9: 교사용 실험 전(1단계) vs 실험 후(3단계) 학급 생각 변화 비교 차트 표시', baChartVisible);
+  const baEarly = await page.locator('#poll-before-after-chart').count();
 
   // 응용 문제는 답을 고르기 전까지 조각 크기를 보여 주지 않고, 고른 뒤 모형을 바꿔 볼 수 있다 (B: 1/4 조각이 더 크다가 정답)
   const transferBox = page.locator('[aria-label="한 걸음 더 새로운 응용 문제"]');
@@ -316,6 +315,9 @@ async function testLessonFeatures(browser) {
   const metacogText = await page.locator('#metacog-summary').textContent();
   log('개선 #10 & 고도화 #5: 4단계 내 생각의 성장 카드 및 확신 온도 메타인지 리포트 표시', reportVisible && journeySteps === 3 && (metacogText?.includes('확신해요') ?? false));
 
+  const baChartVisible = await page.locator('#poll-before-after-chart').isVisible();
+  log('고도화 #9: 실험 전(1단계)과 후(3단계) 학급 생각 변화 비교 차트는 4단계에서 표시', baChartVisible && baEarly === 0);
+
   await page.click('[data-fold-title="more"]');
   await page.click('button[data-bridge-pick="right"]');
   const bridgeStatus = await page.locator('#bridge-status').textContent();
@@ -343,6 +345,8 @@ async function testLessonFeatures(browser) {
   log('제로클러터 전략 #5: 4단계 클리어 순간 무중력 색종이(#confetti-burst) 연출 작동', confettiExists);
 
   await page.click('button[data-action="next-unit"]');
+  await page.click('#ys-ask-dialog button:has-text("지우고")'); // 앞에서 거수 기록을 적었으므로 먼저 묻는다
+  await page.locator('#ys-ask-dialog').waitFor({ state: 'detached' });
   const nextUnitH2 = await page.locator('#step h2').textContent();
   log('재미 개선 #9: 다음 이야기 도전하기 버튼으로 즉시 다음 주제(1/4 vs 1/7) 시작', nextUnitH2?.includes('1/4과 1/7') ?? false);
 
@@ -424,7 +428,7 @@ async function testAnswerFairnessAndAccess(browser) {
   await page.goto(`${BASE}lesson.html`, { waitUntil: 'domcontentloaded' });
 
   // 답 없이 넘기기만 하면 스탬프·색종이 없음, 다음 이야기는 다른 이야기로
-  for (let i = 0; i < 3; i++) await page.click('button[data-action="next"]');
+  for (let i = 0; i < 3; i++) await page.locator('button[data-action="next"]').press('Enter');
   const emptyTitle = await stampTitle();
   log('스탬프: 답하지 않으면 획득 안 됨·색종이 없음', (emptyTitle?.includes('0 / 3') ?? false) && (await page.locator('#confetti-burst').count()) === 0, `"${emptyTitle}"`);
   const ruleLabels = await page.locator('.rule-word-cards button').allTextContents();
@@ -436,9 +440,9 @@ async function testAnswerFairnessAndAccess(browser) {
   log('인쇄: 답하지 않은 상태 A4 1쪽·접어 둔 편지 쓰는 줄과 다음 차시 그림도 표시', pagesEmpty === 1 && letterLine, `${pagesEmpty}쪽`);
   const visited = [];
   for (let u = 0; u < 3; u++) {
-    await page.click('button[data-action="next-unit"]');
+    await page.locator('button[data-action="next-unit"]').press('Enter');
     visited.push(await page.locator('.unit-card-active').getAttribute('data-unit-id'));
-    for (let i = 0; i < 3; i++) await page.click('button[data-action="next"]');
+    for (let i = 0; i < 3; i++) await page.locator('button[data-action="next"]').press('Enter');
   }
   log('스탬프 없이 다음 이야기를 눌러도 세 이야기를 차례로 순환', visited.join() === 'M02,M03,M01', visited.join(' → '));
 
@@ -946,7 +950,7 @@ async function testStackedFractions(browser) {
   for (const [choice, n] of [['A', 18], ['B', 5], ['C', 1], ['D', 1]]) await poll.locator(`input[data-count-poll="first"][data-count="${choice}"]`).fill(String(n));
   const status = await poll.locator('.class-poll-status').first().evaluate(el => ({ text: el.textContent, fracs: [...el.querySelectorAll('.frac')].map(f => f.textContent) }));
   await poll.close();
-  log('세로 분수: 인원 표기는 분수로 바꾸지 않음', status.text.includes('18/25명') && status.fracs.every(f => f.startsWith('1/')) && !status.fracs.includes('18/25'), JSON.stringify(status));
+  log('세로 분수: 인원 표기는 분수로 바꾸지 않음', status.text.includes('25/25명') && status.fracs.length === 0, JSON.stringify(status));
   const bad = results.flatMap(r => r.bad);
   log('세로 분수: 모든 단계에서 위아래로 쌓고 서로 닿지 않음, 칠판 한 화면 유지', bad.length === 0 && results.every(r => r.count > 100), `${results.map(r => r.count).join('/')}개 확인${bad.length ? `, 문제 ${bad.length}개: ${bad.slice(0, 12).join(', ')}` : ''}`);
   log('세로 분수: 읽어주기와 화면 읽기에서 "5분의 1"로 읽음', results.every(r => r.spoken.includes('5분의 1') && !r.spoken.includes('/')), `"${results[0].spoken}"`);
@@ -1070,6 +1074,261 @@ async function testPlainWords(browser) {
   await page.close();
 }
 
+// 거수 투표는 1·3단계에서 정답을 알려 주지 않고, 정답 인원은 4단계에서만 보여 준다
+async function testPollHidesAnswer(browser) {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  await page.goto(`${BASE}lesson.html`, { waitUntil: 'domcontentloaded' });
+  const fill = async (poll, counts, n = 25) => {
+    await page.locator(`[data-poll-details="${poll}"]`).evaluate(el => { el.open = true; });
+    await page.locator(`input[data-participants-input="${poll}"]`).fill(String(n));
+    for (const [ch, count] of Object.entries(counts)) await page.locator(`input[data-count-poll="${poll}"][data-count="${ch}"]`).fill(String(count));
+  };
+  // 사람 눈에 보이는 글뿐 아니라 화면 읽기 프로그램이 읽는 이름까지 본다
+  const look = () => page.evaluate(() => {
+    const tools = document.querySelector('.teacher-tools');
+    const heard = [...tools.querySelectorAll('[aria-label]')].map(e => e.getAttribute('aria-label')).join(' ');
+    return {
+      answer: `${tools.innerText} ${heard}`.includes('정답'),
+      colors: [...tools.querySelectorAll('.poll-bar-fill')].map(e => getComputedStyle(e).fill),
+      status: [...tools.querySelectorAll('.class-poll-status')].map(e => e.textContent),
+    };
+  });
+  await page.click('[data-fold-title="tools"]');
+  await fill('first', { A: 9, B: 13, C: 1, D: 2 });
+  const step1 = await look();
+  const page1 = await page.locator('#step').innerText();
+  log('거수 투표 1단계: 정답을 알려 주지 않고 인원만 표시', !step1.answer && !page1.includes('정답') && new Set(step1.colors).size === 1 && step1.colors.length === 4
+    && step1.status[0] === '집계 완료: 합계 25/25명 · 미응답 0명', JSON.stringify(step1));
+  await page.click('button[data-step-index="2"]');
+  await fill('again', { A: 20, B: 3, C: 1, D: 0 });
+  await fill('transfer', { A: 2, B: 22, C: 0, D: 1 });
+  const step3 = await look();
+  log('거수 투표 3단계: 정답을 알려 주지 않고 인원만 표시', !step3.answer && new Set(step3.colors).size === 1 && step3.colors.length === 8
+    && step3.status[0] === '집계 완료: 합계 24/25명 · 미응답 1명' && await page.locator('#poll-before-after-chart').count() === 0, JSON.stringify(step3));
+  await page.click('button[data-step-index="3"]');
+  const report = (await page.locator('.solo-report-card').innerText()).replace(/\s+/g, ' ');
+  log('거수 투표 4단계: 정답 인원과 실험 전후 변화 표시', report.includes('9/25명 → 20/25명') && report.includes('22/25명') && await page.locator('#poll-before-after-chart .poll-bar-correct').count() === 1, report.slice(0, 400));
+  // 한 번만 조사, 빈 칸, 중간에 바뀐 인원, 잘못 눌렀다 되돌린 0: 요약 글과 그래프가 같은 기준으로 센다
+  const cases = [
+    ['1단계만', { first: { n: 25, A: 9, B: 13, C: 1, D: 2 } }, /처음 정답\( ?1 ?\/ ?3 ?\) 인원: 9\/25명$/, null],
+    ['3단계만', { again: { n: 25, A: 20, B: 3 } }, /재선택 정답\( ?1 ?\/ ?3 ?\) 인원: 20\/25명$/, null],
+    ['빈 칸', { first: { n: 24, A: 7, B: 12 }, again: { n: 24, A: 19, B: 5 } }, /7\/24명 → 19\/24명 \(\+50\.0%p\)$/, /7명 \(29%\).*19명 \(79%\)/],
+    ['인원 줄임', { first: { n: 24, A: 8, B: 16 }, again: { n: 22, A: 19, B: 3 } }, /8\/24명 → 19\/22명/, /8명 \(33%\).*19명 \(86%\)/],
+    ['되돌린 0', { first: { tap: true }, again: { tap: true } }, null, null],
+  ];
+  const wrong = [];
+  for (const [name, polls, line, chart] of cases) {
+    await page.goto(`${BASE}lesson.html`, { waitUntil: 'domcontentloaded' });
+    for (const [poll, { n, tap, ...counts }] of Object.entries(polls)) {
+      await page.click(`button[data-step-index="${poll === 'first' ? 0 : 2}"]`);
+      await page.evaluate(() => { for (const d of document.querySelectorAll('.teacher-tools, .class-poll-details')) d.open = true; });
+      if (n) await fill(poll, counts, n);
+      if (tap) for (const delta of [1, -1]) await page.click(`[data-vote-poll="${poll}"][data-vote-choice="B"][data-vote-delta="${delta}"]`);
+    }
+    await page.click('button[data-step-index="3"]');
+    const text = async selector => (await page.locator(selector).allTextContents()).join('').replace(/\s+/g, ' ').trim();
+    const seen = [await text('.solo-report-card .comparison'), await text('#poll-before-after-chart'), await text('.stamp-tour-board h3')];
+    if ([line, chart].some((want, i) => want ? !want.test(seen[i]) : seen[i] !== '')) wrong.push(`${name}: ${seen.join(' | ')}`);
+    if (name !== '되돌린 0') continue;
+    await page.click('button[data-action="restart"]');
+    if (await page.locator('#ys-ask-dialog').count() || !seen[2].includes('0 / 3')) wrong.push(`${name}: 기록이 없는데 묻거나 스탬프를 줌`);
+  }
+  log('거수 투표 4단계: 한 번만 한 투표·빈 칸·바뀐 인원·되돌린 0도 요약과 그래프가 맞음', wrong.length === 0, wrong.join(' / '));
+  await page.close();
+}
+
+// 잘못 누름 한 번에 거수 기록·스탬프·깜짝 분수가 사라지지 않는다
+async function testKeepsRecords(browser) {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  const native = [];
+  page.on('dialog', d => { native.push(d.type()); void d.accept(); });
+  await page.goto(`${BASE}lesson.html?topic=2&pair=3-8`, { waitUntil: 'domcontentloaded' });
+  const ask = page.locator('#ys-ask-dialog[open]');
+  const title = async () => (await page.locator('#step h2').textContent()).replace(/\s+/g, ' ');
+  const goto = i => page.click(`button[data-step-index="${i}"]`);
+  const counts = () => page.locator('input[data-count-poll="first"]').evaluateAll(els => els.map(e => e.value).join());
+  const openTools = () => page.evaluate(() => { for (const d of document.querySelectorAll('.teacher-tools, .class-poll-details')) d.open = true; });
+
+  // 학생 기기: 거수 기록이 없으면 묻지 않고, 다시 하기는 지금 이야기(QR로 받은 분수)만 처음부터
+  await page.click('button[data-pick-poll="first"][data-pick-choice="A"]');
+  await goto(2);
+  await page.click('button[data-pick-poll="again"][data-pick-choice="A"]');
+  await page.click('button[data-pick-poll="transfer"][data-pick-choice="B"]');
+  await goto(3);
+  await page.click('button[data-action="restart"]');
+  const again = { asked: await ask.count(), title: await title(), picked: await page.locator('.solo-choice-btn[aria-pressed="true"]').count() };
+  await goto(3);
+  again.stamp = await page.locator('.stamp-tour-board h3').textContent();
+  log('다시 하기: 묻지 않고 답만 비우며, 받은 분수와 스탬프는 그대로', again.asked === 0 && again.title.includes('1/3과 1/8') && again.picked === 0 && again.stamp.includes('1 / 3'), JSON.stringify(again));
+  await goto(0);
+  await page.click('button[data-unit-id="M02"]');
+  log('깜짝 분수에서 이야기 카드를 누르면 원래 이야기로', (await title()).includes('1/4과 1/7'), await title());
+
+  // 이미 고른 카드는 다시 눌러도 그대로
+  await page.click('button[data-pick-poll="first"][data-pick-choice="B"]');
+  await openTools();
+  await page.locator('input[data-participants-input="first"]').fill('25');
+  await page.locator('input[data-count-poll="first"][data-count="A"]').fill('9');
+  await page.locator('input[data-count-poll="first"][data-count="B"]').fill('13');
+  await page.click('button[data-unit-id="M02"]');
+  const same = { asked: await ask.count(), counts: await counts(), picked: await page.locator('.solo-choice-btn[aria-pressed="true"]').count() };
+  log('고른 이야기 카드를 다시 눌러도 답과 거수 기록이 그대로', same.asked === 0 && same.counts === '9,13,,' && same.picked === 1, JSON.stringify(same));
+
+  // 거수 기록이 있으면 네 버튼 모두 먼저 묻고, '그대로 두기'·Esc·바깥 누름은 아무것도 지우지 않는다
+  const stops = [];
+  for (const [step, selector, how] of [[0, '[data-unit-id="M01"]', 'no'], [0, '[data-action="random-unit"]', 'esc'], [3, '[data-action="next-unit"]', 'outside'], [3, '[data-action="restart"]', 'no']]) {
+    await goto(step);
+    const before = await title();
+    if (how === 'no') await page.dblclick(selector); // 톡톡 두 번 눌러도 창이 바로 닫히지 않는다
+    else await page.click(selector);
+    const shown = await ask.count();
+    const focus = await page.evaluate(() => document.activeElement?.textContent);
+    await page.keyboard.press('PageDown'); // 창 뒤의 화면이 넘어가면 안 된다
+    if (how === 'esc') await page.keyboard.press('Escape');
+    else if (how === 'outside') await page.mouse.click(5, 5);
+    else await page.click('#ys-ask-dialog button:has-text("그대로 두기")');
+    await page.waitForFunction(() => !document.querySelector('#ys-ask-dialog'));
+    const stayed = await title() === before;
+    await goto(0);
+    stops.push(shown === 1 && focus === '그대로 두기' && stayed && await counts() === '9,13,,');
+  }
+  log('거수 기록이 있으면 지우기 전에 묻고, 그대로 두기를 고르면 남음', stops.length === 4 && stops.every(Boolean), JSON.stringify(stops));
+  await page.click('button[data-unit-id="M03"]');
+  await page.click('#ys-ask-dialog button:has-text("지우고")');
+  await page.waitForFunction(() => document.querySelector('.unit-card-active')?.dataset.unitId === 'M03');
+  await openTools();
+  const moved = { counts: await counts(), n: await page.locator('input[data-participants-input="first"]').inputValue(), native: native.length };
+  log('지우고 계속하기: 기록만 비우고 참여 인원은 그대로, 전체 화면을 푸는 기본 창은 쓰지 않음', moved.counts === ',,,' && moved.n === '25' && moved.native === 0, JSON.stringify(moved));
+  await page.close();
+}
+
+// '다음'을 톡톡 두 번 눌러도 한 단계만 가고, 새 화면의 같은 자리에 있는 것이 눌리지 않는다
+async function testDoubleTap(browser) {
+  const bad = [];
+  let tried = 0;
+  await Promise.all([[1180, 820, true], [1280, 720, false], [390, 844, true]].map(async ([width, height, hasTouch]) => {
+    const context = await browser.newContext({ viewport: { width, height }, hasTouch, reducedMotion: 'reduce' });
+    const page = await context.newPage();
+    const errors = [];
+    page.on('pageerror', e => errors.push(e.message));
+    // 누른 자국이 하나라도 남으면 다른 화면이 된다
+    const state = () => page.evaluate(() => [document.querySelector('.step-pill.current').dataset.stepIndex, document.querySelector('.unit-card-active')?.dataset.unitId,
+      ...[...document.querySelectorAll('#step [aria-pressed="true"]')].map(e => e.textContent.trim()), document.querySelector('#explore-denom-output')?.textContent, document.querySelectorAll('dialog[open]').length, document.activeElement?.localName].join('|'));
+    // 사람이 누르듯 조금씩 밀리며 이어서 누른다. 횟수(detail)는 늘 1로 둔다: 아이패드와 터치를 마우스로 보내는 칠판이 그렇다
+    const press = async (x, y, times, gap = 0) => {
+      for (let i = 0; i < times; i++) {
+        if (i) await page.waitForTimeout(gap);
+        if (hasTouch) await page.touchscreen.tap(x + i * 6, y);
+        else await page.mouse.click(x + i * 6, y);
+      }
+    };
+    const center = async selector => {
+      const el = page.locator(selector);
+      await el.scrollIntoViewIfNeeded();
+      const box = await el.boundingBox();
+      if (!hasTouch) await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      return [box.x + box.width / 2, box.y + box.height / 2];
+    };
+    for (const step of [0, 1, 2]) {
+      const seen = [];
+      for (const [times, gap] of [[1, 0], [2, 0], [2, 250], [3, 330]]) {
+        await page.goto(`${BASE}lesson.html`, { waitUntil: 'domcontentloaded' });
+        await page.click(`button[data-step-index="${step}"]`);
+        await page.mouse.move(0, 0);
+        await page.waitForTimeout(620);
+        await press(...await center('button[data-action="next"]'), times, gap);
+        await page.waitForTimeout(60);
+        seen.push(await state());
+      }
+      tried++;
+      if (!seen[0].startsWith(String(step + 1)) || seen.some(s => s !== seen[0])) bad.push(`${width} ${step + 1}단계: ${JSON.stringify(seen)}`);
+    }
+    // 잠깐 쉬었다가 누르면 바로 다음으로 가고, 같은 화면 안의 빠른 누름(＋1)은 모두 센다
+    await page.waitForTimeout(650);
+    await page.click('button[data-step-index="0"]');
+    await page.evaluate(() => { for (const d of document.querySelectorAll('.teacher-tools, .class-poll-details')) d.open = true; });
+    await press(...await center('button[data-vote-choice="A"][data-vote-delta="1"]'), 3, 60);
+    const votes = await page.locator('input[data-count-poll="first"][data-count="A"]').inputValue();
+    for (let i = 0; i < 2; i++) {
+      await page.waitForTimeout(650);
+      await press(...await center('button[data-action="next"]'), 1);
+    }
+    const steps = await page.locator('.step-pill.current').getAttribute('data-step-index');
+    if (votes !== '3' || steps !== '2' || errors.length) bad.push(`${width} ＋1 ${votes}, 천천히 두 번 ${steps}, ${errors.join()}`);
+    await context.close();
+  }));
+  log("'다음'을 톡톡 두세 번 눌러도 한 단계만 이동하고, 빠른 ＋1과 천천히 누르기는 그대로", tried === 9 && bad.length === 0, bad.join(' / '));
+}
+
+// 맞은 답과 다시 볼 답은 색과 모양이 모두 달라야 한다 (색만 다르면 구별하기 어려운 학생이 있다)
+async function testAnswerLook(browser) {
+  const bad = [];
+  let boxes = 0;
+  for (const colorScheme of ['light', 'dark']) {
+    const page = await browser.newPage({ viewport: { width: 1180, height: 820 }, colorScheme });
+    await page.goto(`${BASE}lesson.html`, { waitUntil: 'domcontentloaded' });
+    const look = selector => page.locator(selector).evaluate(el => {
+      const [r, s, e] = [getComputedStyle(el), getComputedStyle(el, '::before').content, getComputedStyle(el, '::after').content];
+      const rgb = c => (c.match(/[\d.]+/g) ?? []).map(Number);
+      const lum = c => rgb(c).slice(0, 3).map(v => (v /= 255) <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4).reduce((t, v, i) => t + v * [0.2126, 0.7152, 0.0722][i], 0);
+      let bg = el;
+      while (rgb(getComputedStyle(bg).backgroundColor)[3] === 0) bg = bg.parentElement;
+      const [a, b] = [lum(r.color), lum(getComputedStyle(bg).backgroundColor)].sort((x, y) => y - x);
+      return { line: r.borderTopStyle, mark: `${s}${e}`.includes('✓'), bg: r.backgroundColor, ratio: (a + 0.05) / (b + 0.05) };
+    });
+    const pair = async (name, right, wrong) => {
+      boxes++;
+      const [r, w] = [await look(right), await look(wrong)];
+      const ok = r.mark && !w.mark && r.line === 'solid' && w.line === 'dashed' && r.bg !== w.bg && r.ratio >= 4.5 && w.ratio >= 4.5;
+      if (!ok) bad.push(`${colorScheme} ${name}: ${JSON.stringify([r, w])}`);
+    };
+    await page.click('button[data-pick-poll="first"][data-pick-choice="A"]');
+    const first = await look('button[data-pick-poll="first"][aria-pressed="true"]');
+    if (first.mark || first.line !== 'solid') bad.push(`${colorScheme} 1단계에서 정답 표시: ${JSON.stringify(first)}`);
+    await page.click('button[data-step-index="2"]');
+    await page.click('button[data-pick-poll="transfer"][data-pick-choice="B"]');
+    for (const wrong of ['B', 'C', 'D']) {
+      await page.click(`button[data-pick-poll="again"][data-pick-choice="${wrong}"]`);
+      await pair(`3단계 ${wrong} 버튼`, 'button[data-pick-poll="transfer"][aria-pressed="true"]', 'button[data-pick-poll="again"][aria-pressed="true"]');
+      await pair(`3단계 ${wrong} 설명`, '.feedback-correct', '.feedback-hint');
+    }
+    await page.click('[data-fold-title="games"]');
+    await page.click('[data-duel-round="0"][data-duel-pick="right"]');
+    await page.click('[data-duel-round="1"][data-duel-pick="right"]');
+    await pair('번개 게임', '[data-duel-round="0"][aria-pressed="true"]', '[data-duel-round="1"][aria-pressed="true"]');
+    await page.click('[data-mystery-denom="5"]');
+    const good = [await look('[data-mystery-denom="5"]'), await look('#mystery-status')];
+    await page.locator('[data-mystery-denom]').last().click();
+    const off = [await look('[data-mystery-denom][aria-pressed="true"]'), await look('#mystery-status')];
+    if (!good.every(g => g.mark && g.line === 'solid') || !off.every(o => !o.mark && o.line === 'dashed')) bad.push(`${colorScheme} 숨은 분모: ${JSON.stringify([good, off])}`);
+    await page.click('button[data-step-index="3"]');
+    await page.click('[data-fold-title="more"]');
+    await page.click('button[data-letter-choice="wrong"]');
+    await page.click('button[data-rule-choice="smaller"]');
+    await pair('4단계 버튼', 'button[data-rule-choice="smaller"]', 'button[data-letter-choice="wrong"]');
+    await pair('4단계 설명', '.notebook-summary-card .feedback-correct', '#letter-reply');
+    await page.close();
+  }
+  log('맞은 답은 채운 색과 ✓, 다시 볼 답은 점선 (밝은·어두운 화면, 1단계는 표시 없음)', boxes === 18 && bad.length === 0, bad.join(' / '));
+
+  // 좁은 화면의 큰글씨에서도 ✓가 붙으면서 작은 버튼이 커지거나 다음 줄로 밀리지 않아야 한다
+  const page = await browser.newPage({ viewport: { width: 360, height: 740 } });
+  await page.goto(`${BASE}lesson.html?scale=large`, { waitUntil: 'domcontentloaded' });
+  const jumps = [];
+  for (const [step, fold, selectors] of [[2, 'games', ['[data-duel-round="0"][data-duel-pick="right"]', '[data-mystery-denom="4"]']], [3, 'more', ['[data-letter-choice="correct"]', '[data-bridge-pick="right"]']]]) {
+    await page.click(`button[data-step-index="${step}"]`);
+    await page.click(`[data-fold-title="${fold}"]`);
+    for (const selector of selectors) {
+      const row = () => page.locator(selector).evaluate(el => [...el.parentElement.children].map(e => { const [r, p] = [e.getBoundingClientRect(), el.parentElement.getBoundingClientRect()]; return [r.x - p.x, r.y - p.y, r.width, r.height].map(Math.round).join(); }).join(' '));
+      const before = await row();
+      await page.click(selector);
+      if (await row() !== before) jumps.push(`${selector}: ${before} → ${await row()}`);
+    }
+  }
+  await page.close();
+  log('맞은 답에 ✓가 붙어도 작은 버튼이 줄을 바꾸거나 커지지 않음', jumps.length === 0, jumps.join(' / '));
+}
+
 async function testRememberedSettings(browser) {
   const context = await browser.newContext();
   const page = await context.newPage();
@@ -1166,6 +1425,10 @@ try {
   await testStackedFractions(browser);
   await testPlainWords(browser);
   await testDesign(browser);
+  await testPollHidesAnswer(browser);
+  await testKeepsRecords(browser);
+  await testDoubleTap(browser);
+  await testAnswerLook(browser);
   await testRememberedSettings(browser);
   await testLessonAiPanelFeatures(browser);
 } finally {

@@ -103,6 +103,23 @@ function installDialog(guide: InstallGuide): HTMLDialogElement {
   return dialog;
 }
 
+/** 지우기 전에 한 번 묻는다. 브라우저 기본 확인 창은 전체 화면(수업 화면)을 풀어 버려서 쓰지 않는다. */
+export function askDialog(title: string, text: string, yesLabel: string): Promise<boolean> {
+  const dialog = makeDialog('ys-ask-dialog', title);
+  const no = closeButton(dialog);
+  no.textContent = '그대로 두기';
+  const yes = el('button', 'ys-dialog-close ys-dialog-plain', yesLabel);
+  yes.type = 'button';
+  yes.addEventListener('click', () => dialog.close('yes'));
+  dialog.append(el('p', 'ys-dialog-sub', text), no, yes);
+  document.body.append(dialog);
+  dialog.showModal();
+  return new Promise(resolve => dialog.addEventListener('close', () => {
+    dialog.remove();
+    resolve(dialog.returnValue === 'yes');
+  }));
+}
+
 export function installHidden(): boolean {
   return typeof window !== 'undefined' && standalone();
 }
