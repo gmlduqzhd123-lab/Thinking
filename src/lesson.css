@@ -546,8 +546,11 @@ button[data-reason][aria-pressed="true"] {
   border-radius: 18px;
 }
 
+.praise-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+/* 넓은 화면에서는 단추가 줄 높이를 키우지 않게 해, 아래 단추 줄까지 한 화면에 둔다 */
+@media (min-width: 900px) { .praise-row .secondary-btn { margin-block: -8px -4px; } }
 .praise-badge {
-  margin: 0 0 10px;
+  margin: 0;
   font-size: 1.05rem;
 }
 
@@ -851,6 +854,13 @@ button[data-reason][aria-pressed="true"] {
 .journey-correct {
   background: var(--lesson-answer-bg);
 }
+
+/* 다시 볼 문제: 틀렸다고 다그치지 않게 빨간색 대신 점선으로만 알린다 */
+.journey-review {
+  padding: 5px 10px;
+  border: 2px dashed var(--lesson-text-muted);
+}
+.journey-review b { margin-left: 0.3em; white-space: nowrap; }
 
 .journey-label {
   font-size: 0.82rem;
