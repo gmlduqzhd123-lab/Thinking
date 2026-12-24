@@ -5,7 +5,7 @@ import { topic as m02 } from './units/m02';
 import { topic as m03 } from './units/m03';
 import './lesson.css';
 import { loadSettings, saveSetting } from './settings';
-import { installHidden, openInstall } from './ys-kit';
+import { askDialog, installHidden, openInstall } from './ys-kit';
 import { ICONS, LOGO, UNIT_ICONS } from './lesson-icons';
 import { createLessonQrSvg, copyLessonUrl } from './lesson-share';
 import { barFractionSvg, renderFlagNumberLineSvg, type VisualModel } from './lesson-svg';
@@ -321,10 +321,16 @@ function resetSession(keepUnit = false, keepStamps = false, keepCustomPair = fal
   copyRequest++;
   classPollOpen = { first: false, again: false, transfer: false };
   pollBlind = false;
-  participantsRaw = '20';
+  if (!keepUnit) participantsRaw = '20';
   pollData = { first: null, again: null, transfer: null };
   error = '';
   render();
+}
+
+/** 이야기를 바꾸거나 다시 시작하면 거수 기록이 지워진다. 기록이 있을 때만 한 번 묻는다(학생 기기에서는 묻지 않음). */
+function leaveStory(go: () => void) {
+  if (!Object.values(pollData).some(hasPollInput)) return go();
+  void askDialog('거수 기록을 지울까요?', '지금까지 적은 인원이 모두 지워져요.', '지우고 계속하기').then(yes => { if (yes) go(); });
 }
 
 function snackName(): string {
@@ -378,6 +384,10 @@ function choiceLabel(choice: Choice | null, dA: number, dB: number, poll: Poll =
   return labels[choice];
 }
 
+/** 고른 뒤 맞고 틀림이 정해진 버튼과 설명 상자의 모양. 맞으면 채운 색과 ✓, 아니면 점선. */
+const pickedClass = (correct: boolean): string => correct ? 'solo-choice-selected choice-correct' : 'rule-card-wrong';
+const feedbackClass = (correct: boolean): string => correct ? 'feedback-correct' : 'feedback-hint';
+
 function renderChoiceButtons(poll: Poll, dA: number, dB: number): string {
   const selected = myChoices[poll];
   const [leftD, rightD] = isTransferReversed(poll) ? [dB, dA] : [dA, dB];
@@ -387,9 +397,12 @@ function renderChoiceButtons(poll: Poll, dA: number, dB: number): string {
     'C. 크기가 같다',
     'D. 잘 모르겠다',
   ];
+  // 1단계는 답을 숨기므로 고른 표시만 한다. '잘 모르겠다'는 틀린 답이 아니어서 빨간색을 쓰지 않는다.
+  const cls = selected === null ? '' : poll === 'first' ? 'solo-choice-selected'
+    : selected === 'D' ? 'choice-unsure' : pickedClass(selected === correctChoiceForPoll(poll));
   return `<div class="solo-choice-grid" role="group" aria-label="생각 선택 보기">
     ${CHOICES.map((ch, i) =>
-      `<button type="button" data-pick-poll="${poll}" data-pick-choice="${ch}" class="solo-choice-btn ${selected === ch ? 'solo-choice-selected' : ''}" aria-pressed="${selected === ch}">${labels[i]}</button>`
+      `<button type="button" data-pick-poll="${poll}" data-pick-choice="${ch}" class="solo-choice-btn ${selected === ch ? cls : ''}" aria-pressed="${selected === ch}">${labels[i]}</button>`
     ).join('')}
   </div>`;
 }
@@ -417,15 +430,16 @@ function formatClassPollStatus(poll: Poll): string {
   if (pollBlind) {
     return '현재 학생들의 거수 투표 결과를 가려 두었습니다. [결과 공개하기]를 누르면 나타납니다.';
   }
-  const counts = pollData[poll] ?? emptyCounts();
+  const counts = { ...(pollData[poll] ?? emptyCounts()) };
+  // 한 칸이라도 적었으면 빈 칸은 0명으로 센다 (4단계 결과와 같은 기준)
+  if (hasPollInput(counts)) for (const ch of CHOICES) counts[ch] = counts[ch].trim() || '0';
   const n = parseParticipants(participantsRaw);
   if (!n) {
     return `참여 인원은 1~${MAX_PARTICIPANTS} 사이의 자연수로 입력해 주세요.`;
   }
   const checked = validateCounts(counts, n);
-  const correctCh = correctChoiceForPoll(poll);
   if (checked) {
-    return `집계 완료: 정답(${correctCh}) ${checked.counts[correctCh]}/${n}명 · 미응답 ${checked.noResponse}명`;
+    return `집계 완료: 합계 ${n - checked.noResponse}/${n}명 · 미응답 ${checked.noResponse}명`;
   }
   const allDigits = CHOICES.every(c => /^(?:0|[1-9]\d*)$/.test(counts[c]));
   if (allDigits) {
@@ -437,6 +451,7 @@ function formatClassPollStatus(poll: Poll): string {
   return '학급 인원 집계를 기록하려면 숫자를 입력하거나 ＋1 버튼을 누르세요.';
 }
 
+/** 1·3단계 거수 그래프. 답을 미리 알려 주지 않게 막대는 모두 같은 색이고, 정답 인원은 4단계에서만 보여 준다. */
 function renderLivePollChart(poll: Poll, dA: number, dB: number): string {
   if (pollBlind) {
     return `<div class="live-poll-chart" data-chart-poll="${poll}"><p class="chart-blind-msg">결과 공개 시 보기별 막대그래프가 표시됩니다.</p></div>`;
@@ -449,10 +464,9 @@ function renderLivePollChart(poll: Poll, dA: number, dB: number): string {
     C: 'C (같다)',
     D: 'D (모름)',
   };
-  const vals = CHOICES.map(ch => Math.max(0, parseInt(counts[ch], 10) || 0));
+  const vals = CHOICES.map(ch => headcount(counts, ch));
   const sum = vals.reduce((a, b) => a + b, 0);
   const denom = Math.max(1, parseParticipants(participantsRaw) ?? 20, sum);
-  const correctCh = correctChoiceForPoll(poll);
 
   return `<div class="live-poll-chart" data-chart-poll="${poll}" role="region" aria-label="학급 투표 실시간 막대그래프">
     ${CHOICES.map((ch, idx) => {
@@ -460,7 +474,7 @@ function renderLivePollChart(poll: Poll, dA: number, dB: number): string {
       const pct = Math.min(100, Math.round((v / denom) * 100));
       return `<div class="poll-bar-row">
         <span class="poll-bar-label">${labels[ch]}</span>
-        <div class="poll-bar-track"><svg class="poll-bar-svg" viewBox="0 0 100 14" preserveAspectRatio="none" aria-hidden="true"><rect class="poll-bar-fill ${ch === correctCh ? 'poll-bar-correct' : ''}" x="0" y="0" width="${pct}" height="14"/></svg></div>
+        <div class="poll-bar-track"><svg class="poll-bar-svg" viewBox="0 0 100 14" preserveAspectRatio="none" aria-hidden="true"><rect class="poll-bar-fill" x="0" y="0" width="${pct}" height="14"/></svg></div>
         <span class="poll-bar-val">${v}명 (${pct}%)</span>
       </div>`;
     }).join('')}
@@ -547,19 +561,28 @@ function renderTeacherTools(p: Phase, pollsHtml = ''): string {
   </div>`;
 }
 
+const headcount = (counts: RawCounts | null, ch: Choice): number => Math.max(0, parseInt(counts?.[ch] ?? '', 10) || 0);
+
+/** 손든 사람을 한 명이라도 적었으면 거수 기록이 있는 것으로 본다. 잘못 눌렀다 되돌린 0은 기록이 아니다. */
 function hasPollInput(counts: RawCounts | null): boolean {
-  if (!counts) return false;
-  return CHOICES.some(ch => counts[ch].trim() !== '');
+  return CHOICES.some(ch => headcount(counts, ch) > 0);
+}
+
+/** 4단계에 보여 줄 정답 인원. 빈 칸은 0명이고, 투표 뒤에 참여 인원을 줄였으면 그때 센 합계를 전체로 본다. */
+function pollResult(poll: Poll): { right: number; n: number } | null {
+  const counts = pollData[poll];
+  if (pollBlind || !hasPollInput(counts)) return null;
+  const sum = CHOICES.reduce((acc, ch) => acc + headcount(counts, ch), 0);
+  return { right: headcount(counts, correctChoiceForPoll(poll)), n: Math.max(parseParticipants(participantsRaw) ?? 0, sum) };
 }
 
 function renderBeforeAfterPollComparison(): string {
-  if (pollBlind || !hasPollInput(pollData.again)) return '';
+  const [first, again] = [pollResult('first'), pollResult('again')];
+  if (!first || !again) return '';
   const [fA] = activeDenominators().first;
-  const firstA = Math.max(0, parseInt(pollData.first?.A ?? '0', 10) || 0);
-  const againA = Math.max(0, parseInt(pollData.again?.A ?? '0', 10) || 0);
-  const n = Math.max(1, parseParticipants(participantsRaw) ?? 20, firstA, againA);
-  const firstPct = Math.min(100, Math.round((firstA / n) * 100));
-  const againPct = Math.min(100, Math.round((againA / n) * 100));
+  const [firstA, againA] = [first.right, again.right];
+  const firstPct = Math.round((firstA / first.n) * 100);
+  const againPct = Math.round((againA / again.n) * 100);
   const delta = againA - firstA;
   const deltaSign = delta > 0 ? `+${delta}명` : `${delta}명`;
 
@@ -598,7 +621,6 @@ function renderOptionalClassPoll(poll: Poll, dA: number, dB: number): string {
         <button type="button" data-action="fill-sample" data-target-poll="${poll}" class="secondary-btn">예시 인원 채우기</button>
       </div>
       ${renderLivePollChart(poll, dA, dB)}
-      ${poll === 'again' ? renderBeforeAfterPollComparison() : ''}
       <p class="class-poll-status" data-status-poll="${poll}" role="status">${formatClassPollStatus(poll)}</p>
     </div>
   </details>`;
@@ -907,9 +929,9 @@ function renderCheckPhase(): string {
     return `<div class="duel-round-row">
       <span class="duel-round-badge">문제 ${r.id + 1}${teamTag}</span>
       <div class="duel-btn-pair" role="group" aria-label="문제 ${r.id + 1} 더 큰 분수 고르기">
-        <button type="button" data-duel-round="${r.id}" data-duel-pick="left" class="secondary-btn duel-card-btn ${picked === 'left' ? 'solo-choice-selected' : ''}" aria-pressed="${picked === 'left'}">1/${r.leftDenom} 조각</button>
+        <button type="button" data-duel-round="${r.id}" data-duel-pick="left" class="secondary-btn duel-card-btn ${picked === 'left' ? pickedClass(isCorrect) : ''}" aria-pressed="${picked === 'left'}">1/${r.leftDenom} 조각</button>
         <span class="duel-vs">VS</span>
-        <button type="button" data-duel-round="${r.id}" data-duel-pick="right" class="secondary-btn duel-card-btn ${picked === 'right' ? 'solo-choice-selected' : ''}" aria-pressed="${picked === 'right'}">1/${r.rightDenom} 조각</button>
+        <button type="button" data-duel-round="${r.id}" data-duel-pick="right" class="secondary-btn duel-card-btn ${picked === 'right' ? pickedClass(isCorrect) : ''}" aria-pressed="${picked === 'right'}">1/${r.rightDenom} 조각</button>
       </div>
       <span class="duel-result-tag" role="status">${picked === null ? '터치!' : isCorrect ? '정답!' : `1/${Math.min(r.leftDenom, r.rightDenom)}이 더 커요!`}</span>
     </div>`;
@@ -984,12 +1006,12 @@ function renderCheckPhase(): string {
           <button type="button" data-action="train-reset" class="secondary-btn">다시</button>
         </div>
         <div class="train-cars" role="group" aria-label="분수 기차 칸">${[0, 1, 2].map(idx => `<div class="train-car">${idx + 1}호차: <strong>${trainOrder[idx] ? `1/${trainOrder[idx]}` : '빈칸'}</strong></div>`).join('<span class="train-link" aria-hidden="true">&gt;</span>')}</div>
-        <p id="train-status" class="answer" role="status">${trainStatusHtml}</p>
+        <p id="train-status" class="answer ${trainComplete ? feedbackClass(trainCorrect) : ''}" role="status">${trainStatusHtml}</p>
       </section>
       <section class="check-subcard mystery-quiz-box" aria-label="숨은 분모 추리 퀴즈">
         <h3>숨은 분모 추리 (<strong class="mystery-equation">1/${mSet.low} &gt; 1/□ &gt; 1/${mSet.high}</strong>)</h3>
-        <div class="mystery-pick-row" role="group" aria-label="빈칸 분모 후보 고르기">${mSet.candidates.map(d => `<button type="button" data-mystery-denom="${d}" class="secondary-btn mystery-btn ${mysteryDenomPick === d ? 'solo-choice-selected' : ''}" aria-pressed="${mysteryDenomPick === d}">□ = ${d} (1/${d})</button>`).join('')}</div>
-        <p id="mystery-status" class="answer" role="status">${mysteryStatusHtml}</p>
+        <div class="mystery-pick-row" role="group" aria-label="빈칸 분모 후보 고르기">${mSet.candidates.map(d => `<button type="button" data-mystery-denom="${d}" class="secondary-btn mystery-btn ${mysteryDenomPick === d ? pickedClass(mysteryCorrect) : ''}" aria-pressed="${mysteryDenomPick === d}">□ = ${d} (1/${d})</button>`).join('')}</div>
+        <p id="mystery-status" class="answer ${mysteryDenomPick === null ? '' : feedbackClass(mysteryCorrect)}" role="status">${mysteryStatusHtml}</p>
       </section>
     </div>
     </details>
@@ -1024,17 +1046,18 @@ function renderResultPhase(): string {
         ? '끝까지 스스로 실험하며 단위분수의 비밀을 탐구했어요!'
         : '아직 답하지 않은 문제가 있어요. 3단계의 두 문제에 답하면 스탬프를 받아요!';
 
-  const n = parseParticipants(participantsRaw);
-  const firstPoll = !pollBlind && n && pollData.first ? validateCounts(pollData.first, n) : null;
-  const againPoll = !pollBlind && n && pollData.again ? validateCounts(pollData.again, n) : null;
-  const transferPoll = !pollBlind && n && pollData.transfer ? validateCounts(pollData.transfer, n) : null;
+  const [firstPoll, againPoll, transferPoll] = [pollResult('first'), pollResult('again'), pollResult('transfer')];
+  const people = (p: { right: number; n: number }): string => `${p.right}/${p.n}명`;
   const classSummaryParts: string[] = [];
-  if (firstPoll && againPoll && n) {
-    const diffPp = percentagePointChange(firstPoll.counts.A, againPoll.counts.A, n);
-    classSummaryParts.push(`처음·재선택 정답(1/${fA}) 인원: <strong>${firstPoll.counts.A}/${n}명 → ${againPoll.counts.A}/${n}명</strong> (${diffPp >= 0 ? '+' : ''}${diffPp.toFixed(1)}%p)`);
+  if (firstPoll && againPoll) {
+    const diffPp = percentagePointChange(firstPoll.right / firstPoll.n, againPoll.right / againPoll.n, 1);
+    classSummaryParts.push(`처음·재선택 정답(1/${fA}) 인원: <strong>${people(firstPoll)} → ${people(againPoll)}</strong> (${diffPp >= 0 ? '+' : ''}${diffPp.toFixed(1)}%p)`);
+  } else if (firstPoll || againPoll) {
+    // 한 번만 조사했으면 비교하지 않고 그 인원만 보여 준다
+    classSummaryParts.push(`${firstPoll ? '처음' : '재선택'} 정답(1/${fA}) 인원: <strong>${people((firstPoll ?? againPoll)!)}</strong>`);
   }
-  if (transferPoll && n) {
-    classSummaryParts.push(`응용 문제 정답(1/${tA}, B번) 인원: <strong>${transferPoll.counts.B}/${n}명</strong>`);
+  if (transferPoll) {
+    classSummaryParts.push(`응용 문제 정답(1/${tA}, B번) 인원: <strong>${people(transferPoll)}</strong>`);
   }
   const classSummaryHtml = classSummaryParts.length > 0
     ? `<p class="comparison"><strong>학급 집계 요약</strong>: ${classSummaryParts.join(' · ')}</p>`
@@ -1091,7 +1114,7 @@ function renderResultPhase(): string {
       <div class="notebook-line"><p>"같은 전체를 똑같이 더 많이 나눌수록(분모가 커질수록), 한 조각의 크기는 <strong class="notebook-blank">[ ${blankText} ]</strong>"</p></div>
       <div class="rule-word-cards" role="group" aria-label="빈칸에 들어갈 알맞은 말 고르기">
         <button type="button" data-rule-choice="bigger" class="secondary-btn rule-card-btn ${ruleChoice === 'bigger' ? 'rule-card-wrong' : ''}" aria-pressed="${ruleChoice === 'bigger'}">커집니다</button>
-        <button type="button" data-rule-choice="smaller" data-action="toggle-notebook-blank" class="secondary-btn rule-card-btn ${notebookBlankRevealed ? 'solo-choice-selected' : ''}" aria-pressed="${notebookBlankRevealed}">작아집니다</button>
+        <button type="button" data-rule-choice="smaller" data-action="toggle-notebook-blank" class="secondary-btn rule-card-btn ${notebookBlankRevealed ? pickedClass(true) : ''}" aria-pressed="${notebookBlankRevealed}">작아집니다</button>
         <button type="button" data-rule-choice="same" class="secondary-btn rule-card-btn ${ruleChoice === 'same' ? 'rule-card-wrong' : ''}" aria-pressed="${ruleChoice === 'same'}">같습니다</button>
       </div>
       ${ruleFeedbackHtml}
@@ -1103,7 +1126,7 @@ function renderResultPhase(): string {
       <div class="friend-letter-card" role="region" aria-label="고민하던 친구에게 보내는 설명 편지">
         <h3>${story.friend}에게 설명 편지 보내기</h3>
         <div class="letter-choice-list" role="group" aria-label="친구에게 보낼 설명 고르기">
-          <button type="button" data-letter-choice="correct" class="secondary-btn letter-choice-btn ${friendLetterChoice === 'correct' ? 'solo-choice-selected' : ''}" aria-pressed="${friendLetterChoice === 'correct'}">"같은 전체를 더 많이 나눌수록 한 조각의 크기는 작아지기 때문이야!"</button>
+          <button type="button" data-letter-choice="correct" class="secondary-btn letter-choice-btn ${friendLetterChoice === 'correct' ? pickedClass(true) : ''}" aria-pressed="${friendLetterChoice === 'correct'}">"같은 전체를 더 많이 나눌수록 한 조각의 크기는 작아지기 때문이야!"</button>
           <button type="button" data-letter-choice="wrong" class="secondary-btn letter-choice-btn ${friendLetterChoice === 'wrong' ? 'rule-card-wrong' : ''}" aria-pressed="${friendLetterChoice === 'wrong'}">"분모 숫자가 크면 한 조각의 크기도 항상 커지기 때문이야!"</button>
         </div>
         <p class="print-only letter-print-line">${friendLetterChoice === 'correct' ? '"같은 전체를 더 많이 나눌수록 한 조각의 크기는 작아지기 때문이야!"' : `${story.friend}에게: ${'_'.repeat(30)}<br>${'_'.repeat(38)}`}</p>
@@ -1114,9 +1137,9 @@ function renderResultPhase(): string {
         <figure class="bridge-figure"><svg viewBox="0 0 600 84" role="img" aria-label="5등분 중 2조각을 칠한 2/5 막대와 3조각을 칠한 3/5 막대 비교"><rect x="0" y="8" width="600" height="28" rx="6" class="bar-track"/><rect x="0" y="8" width="240" height="28" rx="6" class="bar-fill"/><line x1="120" y1="8" x2="120" y2="36" class="bar-gap"/><line x1="240" y1="8" x2="240" y2="36" class="bar-gap"/><line x1="360" y1="8" x2="360" y2="36" class="bar-gap"/><line x1="480" y1="8" x2="480" y2="36" class="bar-gap"/><rect x="0" y="46" width="600" height="28" rx="6" class="bar-track"/><rect x="0" y="46" width="360" height="28" rx="6" class="bar-fill-2"/><line x1="120" y1="46" x2="120" y2="74" class="bar-gap"/><line x1="240" y1="46" x2="240" y2="74" class="bar-gap"/><line x1="360" y1="46" x2="360" y2="74" class="bar-gap"/><line x1="480" y1="46" x2="480" y2="74" class="bar-gap"/></svg><figcaption class="bar-note">위: 2/5 (1/5이 2개) · 아래: 3/5 (1/5이 3개)</figcaption></figure>
         <div class="bridge-choice-row" role="group" aria-label="2/5와 3/5 중 더 큰 분수 고르기">
           <button type="button" data-bridge-pick="left" class="secondary-btn ${bridgeChoice === 'left' ? 'rule-card-wrong' : ''}" aria-pressed="${bridgeChoice === 'left'}">2/5가 더 크다</button>
-          <button type="button" data-bridge-pick="right" class="secondary-btn ${bridgeChoice === 'right' ? 'solo-choice-selected' : ''}" aria-pressed="${bridgeChoice === 'right'}">3/5가 더 크다</button>
+          <button type="button" data-bridge-pick="right" class="secondary-btn ${bridgeChoice === 'right' ? pickedClass(true) : ''}" aria-pressed="${bridgeChoice === 'right'}">3/5가 더 크다</button>
         </div>
-        <p id="bridge-status" class="answer" role="status">${bridgeStatusHtml}</p>
+        <p id="bridge-status" class="answer ${bridgeChoice ? feedbackClass(bridgeChoice === 'right') : ''}" role="status">${bridgeStatusHtml}</p>
       </div>
       </div>
     </div>
@@ -1275,15 +1298,6 @@ function updateClassPollStatusesDOM() {
     const [dA, dB] = p === 'transfer' ? [tA, tB] : [fA, fB];
     el.outerHTML = renderLivePollChart(p, dA, dB);
   });
-  const baChart = app.querySelector<HTMLElement>('#poll-before-after-chart');
-  const nextBa = renderBeforeAfterPollComparison();
-  if (baChart) {
-    if (nextBa) baChart.outerHTML = nextBa;
-    else baChart.remove();
-  } else if (nextBa) {
-    const againLiveChart = app.querySelector<HTMLElement>('.live-poll-chart[data-chart-poll="again"]');
-    againLiveChart?.insertAdjacentHTML('afterend', nextBa);
-  }
   app.querySelectorAll<HTMLInputElement>('input[data-participants-input]').forEach(el => {
     if (el !== document.activeElement && el.value !== participantsRaw) {
       el.value = participantsRaw;
@@ -1337,7 +1351,7 @@ app.addEventListener('input', event => {
 
 // 단축키 지원 (Alt+←, Alt+→, 무선 프리젠터 PageDown/PageUp, Space 액션, 1~4 숫자키)
 window.addEventListener('keydown', event => {
-  if (event.repeat) return;
+  if (event.repeat || document.querySelector('dialog[open]')) return;
   const activeEl = document.activeElement as HTMLElement | null;
   const activeTag = activeEl?.tagName;
   if (activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT') return;
@@ -1408,6 +1422,25 @@ window.addEventListener('keydown', event => {
     render(true);
   }
 });
+
+// '다음'을 톡톡 두 번 누르면 두 번째 누름이 바뀐 화면의 같은 자리에 들어간다.
+// 앞의 누름으로 단계나 창이 바뀌었고, 같은 자리를 0.6초 안에 이어서 누른 것만 무시한다.
+// 브라우저가 세는 횟수(detail)는 아이패드나 터치를 마우스로 보내는 칠판에서 늘지 않아 시간과 자리로 본다.
+const screenKey = (): string => `${phase} ${document.querySelector('dialog[open]')?.id}`;
+let lastTap = { screen: '', at: 0, x: 0, y: 0 };
+function skipRepeatedTap(event: MouseEvent) {
+  if (event.detail === 0) return; // 키보드로 누른 것
+  const { timeStamp: at, clientX: x, clientY: y } = event;
+  if (at - lastTap.at < 600 && Math.hypot(x - lastTap.x, y - lastTap.y) < 30 && lastTap.screen !== screenKey()) {
+    event.preventDefault(); // mousedown에서 막아야 키보드 위치도 옮겨 가지 않는다
+    event.stopPropagation();
+    lastTap.at = at;
+  } else if (event.type === 'click') {
+    lastTap = { screen: screenKey(), at, x, y };
+  }
+}
+window.addEventListener('mousedown', skipRepeatedTap, true);
+window.addEventListener('click', skipRepeatedTap, true);
 
 app.addEventListener('click', async event => {
   const targetEl = event.target as HTMLElement;
@@ -1553,10 +1586,14 @@ app.addEventListener('click', async event => {
     return;
   }
 
-  // 1단계 단원 카드 1클릭 전환 (스탬프는 유지)
-  if (button.dataset.unitId) {
-    selectedUnitId = button.dataset.unitId;
-    resetSession(true, true);
+  // 1단계 단원 카드 1클릭 전환 (스탬프는 유지). 이미 고른 카드를 다시 누르면 그대로 둔다.
+  const unitId = button.dataset.unitId;
+  if (unitId) {
+    if (unitId === selectedUnitId && !customPair) return;
+    leaveStory(() => {
+      selectedUnitId = unitId;
+      resetSession(true, true);
+    });
     return;
   }
 
@@ -1685,13 +1722,15 @@ app.addEventListener('click', async event => {
   const action = button.dataset.action;
 
   if (action === 'random-unit') {
-    const pair = RANDOM_PAIR_POOL[randomPairIdx % RANDOM_PAIR_POOL.length];
-    randomPairIdx++;
-    resetSession(true, true);
-    customPair = pair;
-    exploreDenominator = pair[1];
-    playSound('click');
-    render();
+    leaveStory(() => {
+      const pair = RANDOM_PAIR_POOL[randomPairIdx % RANDOM_PAIR_POOL.length];
+      randomPairIdx++;
+      resetSession(true, true);
+      customPair = pair;
+      exploreDenominator = pair[1];
+      playSound('click');
+      render();
+    });
   } else if (action === 'ys-install') {
     void openInstall();
   } else if (action === 'toggle-qr-modal' || action === 'close-qr') {
@@ -1923,14 +1962,19 @@ app.addEventListener('click', async event => {
       render(true);
     }
   } else if (action === 'next-unit') {
-    selectedUnitId = button.dataset.nextUnitId || 'M02';
-    resetSession(true, true);
-    window.scrollTo?.({ top: 0 });
+    leaveStory(() => {
+      selectedUnitId = button.dataset.nextUnitId || 'M02';
+      resetSession(true, true);
+      window.scrollTo?.({ top: 0 });
+    });
   } else if (action === 'print-summary') {
     window.print();
   } else if (action === 'restart') {
-    resetSession();
-    window.scrollTo?.({ top: 0 });
+    // 지금 이야기만 처음부터. 스탬프와 깜짝 분수(QR로 받은 분수)는 그대로 둔다.
+    leaveStory(() => {
+      resetSession(true, true, true);
+      window.scrollTo?.({ top: 0 });
+    });
   }
 });
 

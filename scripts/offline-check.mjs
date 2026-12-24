@@ -107,7 +107,7 @@ try {
   assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'dark');
   await page.click('#qr-share-btn');
   assert.ok(await page.locator('.qr-code-svg').isVisible());
-  for (let i = 0; i < 3; i++) await page.click('button[data-action="next"]');
+  for (let i = 0; i < 3; i++) await page.locator('button[data-action="next"]').press('Enter');
   assert.match(await page.locator('#step h2').innerText(), /오늘의 발견/);
   const outside = await context.newPage();
   assert.equal(await outside.goto(`http://127.0.0.1:${port}/Other/`).then(() => 'opened', () => 'failed'), 'failed');
