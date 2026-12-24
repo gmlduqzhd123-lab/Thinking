@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { FIRST_ITEM, TRANSFER_ITEM, choiceOrder, fractionSegments, parseParticipants, percentagePointChange, validateCounts } from '../src/lesson-core.ts';
+import { FIRST_ITEM, TRANSFER_ITEM, choiceOrder, fractionSegments, parseParticipants, percentagePointChange, validateCounts, withSubject } from '../src/lesson-core.ts';
 
 test('participant and complete count validation keep unknown separate from no response', () => {
   for (const invalid of ['', '0', '-1', '1.5', '61', '01', ' 20']) assert.equal(parseParticipants(invalid), null);
@@ -10,6 +10,10 @@ test('participant and complete count validation keep unknown separate from no re
   assert.equal(valid?.noResponse, 2);
   for (const value of ['', '-1', '1.5', '1e2']) assert.equal(validateCounts({ A: value, B: '0', C: '0', D: '0' }, 20), null);
   assert.equal(validateCounts({ A: '21', B: '0', C: '0', D: '0' }, 20), null);
+});
+
+test('숫자 뒤의 이·가는 소리 내어 읽을 때에 맞다', () => {
+  assert.equal([2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map(withSubject).join(' '), '2가 3이 4가 5가 6이 7이 8이 9가 10이 11이 12가');
 });
 
 test('정답 자리: 이야기 3개에 A와 B가 섞이고, 모든 분수에서 한쪽으로 몰리지 않는다', () => {

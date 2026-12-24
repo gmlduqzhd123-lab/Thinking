@@ -970,6 +970,7 @@ summary:focus-visible {
 .unit-stamp-tag { margin-left: 0.4em; font-weight: 700; color: var(--lesson-accent-blue); }
 
 .story-dilemma-card {
+  position: relative;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -1148,9 +1149,14 @@ span.stamp-item { color: var(--lesson-text-muted); }
   padding: 6px 12px;
 }
 
+/* 제목과 읽어주기 버튼 사이의 빈 곳에 띄운다. 줄을 새로 만들면 막대와 보기가 아래로 밀린다. */
 .tts-status {
-  margin: 6px 0 0;
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 2px);
+  margin: 0;
   font-size: 0.9rem;
+  line-height: 1.2;
   font-weight: 600;
   color: var(--lesson-text-muted);
 }
@@ -1758,7 +1764,6 @@ span.stamp-item { color: var(--lesson-text-muted); }
   .think-grid .solo-choice-grid { grid-template-columns: 1fr 1fr; }
   .story-dilemma-card .question-lead { order: 1; flex-basis: 100%; }
   .story-dilemma-card .tts-btn { margin-left: auto; }
-  .story-dilemma-card .tts-status { order: 2; }
 }
 
 /* 넓은 화면의 3단계 1번 그림은 설명을 막대 오른쪽에 붙여, 확신 버튼이 아래로 밀리지 않게 한다. */

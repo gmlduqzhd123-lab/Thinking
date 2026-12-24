@@ -140,7 +140,7 @@ async function testLessonFeatures(browser) {
   log('재미 개선 #1: 캐릭터 고민(스토리 딜레마) 도입', storyCard?.includes('민수') ?? false);
   await page.click('button[data-action="speak-story"]');
   const ttsStatus = await page.locator('#tts-status').textContent();
-  log('추가 개발 #5: 이야기 음성 읽어주기(TTS) 및 효과음 토글 작동', (ttsStatus?.includes('음성으로 읽어주었어요') ?? false) && (await page.locator('#sound-toggle').count()) === 1);
+  log('추가 개발 #5: 이야기 음성 읽어주기(TTS) 및 효과음 토글 작동', /소리를 켜세요|읽을 수 없어요/.test(ttsStatus ?? '') && (await page.locator('#sound-toggle').count()) === 1);
   const talkBanner = await page.locator('.teacher-talk-banner').textContent();
   log('재미 개선 #7: 교실 수업용 선생님 질문 톡 제공', talkBanner?.includes('선생님 질문 톡') ?? false);
 
@@ -774,6 +774,78 @@ async function testThinkOrder(browser) {
     return spilled.map(t => `${width}px ${t}`);
   }))).flat();
   log('휴대폰 주제 버튼: 큰글씨에서도 글씨가 버튼 안에 들어감', spills.length === 0, spills.join(', '));
+}
+
+/** 1단계는 제목이 곧 질문이고, 읽어주기는 친구 생각에 이어 그 질문까지 읽는다. */
+async function testThinkQuestion(browser) {
+  // [주소, 질문, 친구 생각에 들어갈 말, 화면]. 분수 순서는 보기 A·B와 같고, 숫자 뒤의 이·가는 소리 내어 읽을 때에 맞아야 한다.
+  const cases = [
+    ['', '1/3과 1/5', '민수의 고민', '3보다 5가 더 크니까 1/5 조각이 1/3보다 더 크지 않을까?', 390, 844],
+    ['?topic=2', '1/7과 1/4', '서연이의 고민', '4보다 7이 더 크니까 1/7 조각이 1/4보다 더 크지 않을까?', 820, 1180],
+    ['?topic=3', '1/6과 1/2', '준호의 고민', '2보다 6이 더 크니까 1/6 색테이프가 1/2보다 더 길지 않을까?', 390, 844],
+    ['?pair=3-8&scale=large', '1/8과 1/3', '민수의 고민', '3보다 8이 더 크니까 1/8 조각이 1/3보다 더 크지 않을까?', 390, 844],
+    ['?topic=3&pair=5-9', null, '준호의 고민', '5보다 9가 더 크니까 1/9 조각이 1/5보다 더 크지 않을까?', 1280, 720],
+    ['?pair=11-12&scale=large', null, '민수의 고민', '11보다 12가 더 크니까 1/12 조각이 1/11보다 더 크지 않을까?', 820, 1180],
+  ];
+  const wrong = (await Promise.all(cases.map(async ([query, pair, who, lead, width, height]) => {
+    const page = await browser.newPage({ viewport: { width, height } });
+    await page.addInitScript(() => { window.speechSynthesis.speak = u => { window.spoken = `${u.lang} ${u.text}`; }; });
+    await page.goto(`${BASE}lesson.html${query}`, { waitUntil: 'domcontentloaded' });
+    await page.evaluate(() => document.fonts.ready);
+    const now = await page.evaluate(() => {
+      const plain = s => document.querySelector(s).textContent.replace(/\s+/g, ' ').trim();
+      const letters = [...document.querySelectorAll('[data-pick-poll="first"]')];
+      return { title: plain('#step h2'), who: plain('.story-badge'), lead: plain('.question-lead'), order: letters.slice(0, 2).map(b => b.textContent.replace(/\s/g, '').match(/1\/\d+/)[0]).join('과 '), bottom: Math.round(letters.at(-1).getBoundingClientRect().bottom) };
+    });
+    await page.click('[data-action="speak-story"]');
+    const spoken = await page.evaluate(() => window.spoken);
+    await page.close();
+    const say = text => text.replace(/1\/(\d+)/g, '$1분의 1');
+    const bad = [];
+    if (now.title !== `${pair ?? now.order}, 어느 쪽이 더 클까요?` || !now.title.startsWith(now.order)) bad.push(`질문 "${now.title}" (보기 ${now.order})`);
+    if (now.who !== who || now.lead !== `"${lead}"`) bad.push(`친구 생각 ${now.who} ${now.lead}`);
+    if (spoken !== `ko-KR ${who}. ${say(lead)} ${say(now.title)}`) bad.push(`읽은 말 "${spoken}"`);
+    if (width === 390 && now.bottom > height) bad.push(`보기 끝 ${now.bottom}px`);
+    return bad.length ? `${query || '첫 이야기'}: ${bad.join(', ')}` : '';
+  }))).filter(Boolean);
+  log('1단계 제목이 질문이고, 읽어주기가 친구 생각과 질문을 차례로 읽음', wrong.length === 0, wrong.join(' / '));
+
+  // 소리로 읽을 수 없으면 읽었다고 하지 않는다. 다시 눌러 멈춘 것은 실패가 아니다. 안내 글이 나와도 막대와 보기는 움직이지 않는다.
+  const [ok, cannot] = ['안 들리면 소리를 켜세요.', '이 브라우저에서는 소리로 읽을 수 없어요.'];
+  const voices = [['잘 읽음', '', ok], ['다시 눌러 멈춤', 'interrupted', ok], ['목소리 없음', 'synthesis-failed', cannot], ['읽기 기능 없음', null, cannot]];
+  const screens = [[390, 844, '?topic=1'], [320, 568, '?topic=2&scale=large'], [820, 1180, '?topic=3&scale=large'], [1536, 864, '?topic=1', true], [1920, 1080, '?topic=3', true]];
+  const off = (await Promise.all(voices.map(async ([name, error, note], i) => {
+    const bad = [];
+    for (const [width, height, query, board] of i % 2 ? screens : screens.toReversed()) {
+      const page = await browser.newPage({ viewport: { width, height } });
+      page.on('pageerror', e => bad.push(e.message));
+      await page.addInitScript(reason => {
+        if (reason === null) delete window.speechSynthesis;
+        else window.speechSynthesis.speak = u => { if (reason) setTimeout(() => u.onerror({ error: reason }), 20); };
+      }, error);
+      await page.goto(`${BASE}lesson.html${query}`, { waitUntil: 'domcontentloaded' });
+      if (board) await page.click('#board-toggle');
+      await page.evaluate(() => document.fonts.ready);
+      const look = () => page.evaluate(() => {
+        const box = s => document.querySelector(s).getBoundingClientRect();
+        const top = box('.tts-btn').top;
+        const title = document.createRange();
+        title.selectNodeContents(document.querySelector('#step h2'));
+        const near = document.querySelector('#tts-status')?.getBoundingClientRect();
+        const covers = near && [...title.getClientRects(), box('.tts-btn'), box('.question-lead')].some(r => near.left < r.right - 1 && near.right > r.left + 1 && near.top < r.bottom - 1 && near.bottom > r.top + 1);
+        return { place: ['.bar-pair', '.solo-choice-btn'].map(s => Math.round(box(s).top - top)).join(), note: document.querySelector('#tts-status')?.textContent, covers: Boolean(covers), left: near?.left ?? 0 };
+      });
+      const before = await look();
+      await page.click('[data-action="speak-story"]');
+      await page.waitForTimeout(60);
+      await page.click('[data-pick-poll="first"][data-pick-choice="D"]'); // 다시 그려도 안내 글이 남는다
+      const after = await look();
+      await page.close();
+      if (after.note !== note || after.place !== before.place || after.covers || after.left < 0) bad.push(`${width}px ${JSON.stringify([before, after])}`);
+    }
+    return bad.length ? `${name}: ${bad.join(', ')}` : '';
+  }))).filter(Boolean);
+  log('읽어주기 안내 글: 읽을 수 없으면 그렇다고 알리고, 막대와 보기를 밀지 않음', off.length === 0, off.join(' / '));
 }
 
 // 막대와 수직선은 왼쪽 끝과 전체 길이가 같게 위아래로 놓여야 한 조각의 길이를 바로 견줄 수 있다
@@ -1935,6 +2007,7 @@ try {
   await testBarTextSize(browser);
   await testNumberLineText(browser);
   await testThinkOrder(browser);
+  await testThinkQuestion(browser);
   await testBarsStacked(browser);
   await testExploreControls(browser);
   await testExploreHidesAnswer(browser);
