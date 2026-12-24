@@ -111,8 +111,7 @@ const aiEnabled = app.dataset.aiEnabled === 'true';
 // ─── 상태 ────────────────────────────────────────────────────────
 let aiPanel: { sync(active: boolean, denomA?: number, denomB?: number, itemName?: string): void; dispose(): void } | undefined;
 let sharedAudioCtx: AudioContext | undefined;
-let selectedUnitId = 'M01';
-let customPair: [number, number] | null = null;
+let { unit: selectedUnitId, pair: customPair } = lessonFromAddress();
 let randomPairIdx = 0;
 let visualModel: VisualModel = 'bar';
 let phase: Phase = 'think';
@@ -165,6 +164,15 @@ let copyRequest = 0;
 let error = '';
 
 // ─── 헬퍼 ────────────────────────────────────────────────────────
+/** QR·공유 주소(?topic=2&pair=3-8)가 정한 이야기와 분수. 없거나 잘못 적혔으면 첫 이야기로 연다. */
+function lessonFromAddress(): { unit: string; pair: [number, number] | null } {
+  const params = new URLSearchParams(window.location.search);
+  const topic = /^(?:M0)?([123])$/.exec(params.get('topic') || params.get('unit') || '');
+  const [a, b] = (params.get('pair') ?? '').split('-').map(Number);
+  const valid = Number.isInteger(a) && Number.isInteger(b) && a >= DENOMINATOR_MIN && b <= DENOMINATOR_MAX && a < b;
+  return { unit: `M0${topic?.[1] ?? 1}`, pair: valid ? [a, b] : null };
+}
+
 function currentUnit() {
   return TOPICS.find(t => t.id === selectedUnitId) ?? m01;
 }
@@ -279,8 +287,13 @@ function resetSession(keepUnit = false, keepStamps = false, keepCustomPair = fal
   aiPanel?.dispose();
   stopSpeech();
   stopTalkCountdown();
-  if (!keepUnit) selectedUnitId = 'M01';
   if (!keepCustomPair) customPair = null;
+  if (!keepUnit) {
+    // 화면을 떠났다 돌아오면 답은 비우되, 문제는 QR·공유 주소가 정한 것으로 되돌린다
+    ({ unit: selectedUnitId, pair: customPair } = lessonFromAddress());
+    // 떠나기 전에 묻던 창이 남아 있다가 문제를 바꾸지 않게 닫는다
+    document.querySelector<HTMLDialogElement>('#ys-ask-dialog')?.close();
+  }
   if (!keepStamps) clearedUnits.clear();
   visualModel = 'bar';
   phase = 'think';
@@ -2000,25 +2013,7 @@ const remembered = loadSettings();
 if (remembered.theme) document.documentElement.setAttribute('data-theme', remembered.theme);
 if (remembered.scale) document.documentElement.setAttribute('data-scale', remembered.scale);
 soundEnabled = remembered.sound ?? true;
-try {
-  const urlParams = new URLSearchParams(window.location.search);
-  const qTopic = urlParams.get('topic') || urlParams.get('unit');
-  if (qTopic === '1' || qTopic === 'M01') selectedUnitId = 'M01';
-  else if (qTopic === '2' || qTopic === 'M02') selectedUnitId = 'M02';
-  else if (qTopic === '3' || qTopic === 'M03') selectedUnitId = 'M03';
-  const qPair = urlParams.get('pair');
-  if (qPair) {
-    const [pA, pB] = qPair.split('-').map(Number);
-    if (Number.isInteger(pA) && Number.isInteger(pB) && pA >= DENOMINATOR_MIN && pB <= DENOMINATOR_MAX && pA < pB) {
-      customPair = [pA, pB];
-    }
-  }
-  if (urlParams.get('scale') === 'large') {
-    document.documentElement.setAttribute('data-scale', 'large');
-  }
-} catch {
-  // URL 파라미터 파싱 실패 시 무시
-}
+if (new URLSearchParams(window.location.search).get('scale') === 'large') document.documentElement.setAttribute('data-scale', 'large');
 exploreDenominator = activeDenominators().first[1];
 render();
 

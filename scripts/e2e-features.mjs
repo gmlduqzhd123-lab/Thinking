@@ -1329,6 +1329,50 @@ async function testAnswerLook(browser) {
   log('맞은 답에 ✓가 붙어도 작은 버튼이 줄을 바꾸거나 커지지 않음', jumps.length === 0, jumps.join(' / '));
 }
 
+/** QR로 들어왔다가 다른 페이지에 갔다 '뒤로' 돌아와도 같은 문제여야 한다. 브라우저의 진짜 '뒤로' 저장 화면(bfcache)을 켜고 본다. */
+async function testBackKeepsQrLesson(options) {
+  const browser = await chromium.launch({ ...options, ignoreDefaultArgs: ['--disable-back-forward-cache'] });
+  // [주소, 돌아왔을 때 이야기, 두 분모, 떠나기 전에 더 누를 것]. 고른 답은 비고, 묻던 창도 남지 않아야 한다.
+  const cases = [
+    ['?topic=2&pair=3-8', '깜짝 분수', '3,8'],
+    ['?topic=2', '피자', '4,7'],
+    ['?unit=M03&scale=large', '색테이프', '2,6'],
+    ['?topic=2&pair=3-8', '깜짝 분수', '3,8', '[data-unit-id="M01"]'],
+    ['?topic=2&pair=3-8', '깜짝 분수', '3,8', '[data-vote-poll="first"][data-vote-choice="A"][data-vote-delta="1"]', '[data-unit-id="M01"]'],
+    ['?topic=9&pair=8-3', '초코바', '3,5'],
+    ['', '초코바', '3,5', '#random-unit-btn'],
+  ];
+  try {
+    const wrong = (await Promise.all(cases.map(async ([query, story, denominators, ...taps]) => {
+      const page = await browser.newPage();
+      page.on('dialog', d => void d.accept());
+      const seen = () => page.evaluate(() => {
+        const choices = [...document.querySelectorAll('[data-pick-poll="first"]')];
+        const picked = document.querySelector('.unit-card-bar [aria-pressed="true"]')?.textContent.trim() ?? '';
+        return { story: picked, denominators: choices.slice(0, 2).map(c => c.textContent.replace(/\s/g, '').match(/1\/(\d+)/)?.[1]).join(), answers: choices.filter(c => c.getAttribute('aria-pressed') === 'true').length, asking: document.querySelectorAll('dialog[open]').length };
+      });
+      const right = now => now.story.includes(story) && now.denominators === denominators && now.answers === 0 && now.asking === 0;
+      await page.goto(`${BASE}lesson.html${query}`, { waitUntil: 'load' });
+      const opened = await seen();
+      await page.evaluate(() => addEventListener('pageshow', e => { window.cameBack = e.persisted; }));
+      await page.click('[data-pick-poll="first"][data-pick-choice="A"]');
+      await page.evaluate(() => { for (const d of document.querySelectorAll('.teacher-tools, .class-poll-details')) d.open = true; });
+      for (const tap of taps) await page.click(tap);
+      const left = await seen();
+      await page.goto(`${BASE}manifest.webmanifest`);
+      await page.evaluate(() => { setTimeout(() => history.back(), 0); });
+      const cameBack = await page.waitForFunction(() => window.cameBack === true, null, { timeout: 5000 }).then(() => true, () => false);
+      const back = await seen();
+      await page.close();
+      const changed = taps.length === 2 ? left.asking === 1 : taps.length === 1 ? left.story !== opened.story : left.answers === 1;
+      return right(opened) && changed && cameBack && right(back) ? '' : `${[query, ...taps].join(' ')}: 뒤로=${cameBack} ${JSON.stringify([opened, left, back])}`;
+    }))).filter(Boolean);
+    log('QR로 들어와 다른 페이지에 갔다 뒤로 돌아와도 같은 문제이고 답은 비어 있음', wrong.length === 0, wrong.join(' / '));
+  } finally {
+    await browser.close();
+  }
+}
+
 async function testRememberedSettings(browser) {
   const context = await browser.newContext();
   const page = await context.newPage();
@@ -1409,7 +1453,8 @@ const browserPath = process.env.M0_BROWSER_PATH || [
   'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
   'C:/Program Files/Microsoft Edge/Application/msedge.exe',
 ].find(existsSync);
-const browser = await chromium.launch(browserPath ? { executablePath: browserPath, headless: true } : { channel: 'msedge', headless: true });
+const launchOptions = browserPath ? { executablePath: browserPath, headless: true } : { channel: 'msedge', headless: true };
+const browser = await chromium.launch(launchOptions);
 try {
   await testM0Features(browser);
   await testLessonFeatures(browser);
@@ -1429,6 +1474,7 @@ try {
   await testKeepsRecords(browser);
   await testDoubleTap(browser);
   await testAnswerLook(browser);
+  await testBackKeepsQrLesson(launchOptions);
   await testRememberedSettings(browser);
   await testLessonAiPanelFeatures(browser);
 } finally {
