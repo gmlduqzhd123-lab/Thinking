@@ -50,7 +50,7 @@ const storyDilemmas: Record<string, { badge: string; lead: string; friend: strin
 
 const teacherTalkPrompts: Record<Phase, string> = {
   think: '선생님 질문 톡: "짝에게 내가 고른 답과 이유를 30초 동안 설명해 볼까요?"',
-  explore: '선생님 질문 톡: "나누는 수가 커질수록 한 조각이 왜 작아지는지 짝에게 말해 보세요!"',
+  explore: '선생님 질문 톡: "나누는 수가 커질수록 한 조각이 어떻게 달라지는지, 이유와 함께 짝에게 말해 보세요!"',
   check: '선생님 질문 톡: "처음 생각과 지금 생각이 어떻게 달라졌는지 이야기해 볼까요?"',
   result: '선생님 질문 톡: "오늘 발견한 단위분수의 규칙을 한 문장으로 함께 읽어 봐요!"',
 };
@@ -692,6 +692,19 @@ function renderThinkPhase(): string {
     </div>`;
 }
 
+/** 실험 2에서 나누는 사람 수. 학생이 바꾸기 전에는 위쪽 막대와 같게 두어, 실험하기 전에 비교의 답이 보이지 않는다. */
+function peopleNow(): number {
+  return exploreMoved ? exploreDenominator : activeDenominators().first[0];
+}
+
+function setPeople(count: number) {
+  if (count === peopleNow()) return;
+  exploreDenominator = count;
+  filledPieces = 1;
+  exploreMoved = true;
+  updateExploreDOM();
+}
+
 function renderExploreDynamicComparison(): { barsHtml: string; badgeHtml: string; discoveryHtml: string } {
   const baseD = activeDenominators().first[0];
   const cmpSymbol = baseD < exploreDenominator ? '>' : baseD > exploreDenominator ? '<' : '=';
@@ -702,8 +715,10 @@ function renderExploreDynamicComparison(): { barsHtml: string; badgeHtml: string
       : '두 조각의 크기가 같습니다';
 
   return {
-    barsHtml: `${bar(baseD)}${bar(exploreDenominator)}`,
-    badgeHtml: `크기 비교: <strong>1/${baseD} ${cmpSymbol} 1/${exploreDenominator}</strong> (${cmpDesc})`,
+    barsHtml: `${bar(baseD)}${bar(peopleNow())}`,
+    badgeHtml: exploreMoved
+      ? `크기 비교: <strong>1/${baseD} ${cmpSymbol} 1/${exploreDenominator}</strong> (${cmpDesc})`
+      : `${baseD}명보다 많은 사람이 나누면 한 조각이 커질까요, 작아질까요?`,
     discoveryHtml: exploreMoved
       ? `<p class="answer"><strong>발견 2</strong>: 같은 크기의 전체를 더 많은 조각으로 나눌수록(분모가 커질수록) 한 조각의 크기는 점점 작아집니다!</p>`
       : '',
@@ -839,8 +854,9 @@ function renderExplorePhase(): string {
   const diffW = Math.max(0, wA - wB);
   const { barsHtml, badgeHtml, discoveryHtml } = renderExploreDynamicComparison();
 
+  const people = peopleNow();
   const quickDenomBtns = QUICK_DENOMS.map(d => {
-    const active = exploreDenominator === d;
+    const active = people === d;
     return `<button type="button" data-quick-denom="${d}" class="secondary-btn quick-denom-btn ${active ? 'quick-denom-active' : ''}" aria-pressed="${active}">${d}명</button>`;
   }).join('');
 
@@ -884,9 +900,9 @@ function renderExplorePhase(): string {
       <div class="people-controls">
         <div class="quick-denom-bar" role="group" aria-label="나누는 사람 수 고르기">${quickDenomBtns}</div>
         <div class="people-step" role="group" aria-label="한 명씩 바꾸기">
-          <button type="button" data-action="less" ${exploreDenominator <= DENOMINATOR_MIN ? 'disabled' : ''} aria-label="한 명 줄이기">−</button>
-          <output id="explore-denom-output" aria-live="polite">${exploreDenominator}명이 나눔 (1/${exploreDenominator})</output>
-          <button type="button" data-action="more" ${exploreDenominator >= DENOMINATOR_MAX ? 'disabled' : ''} aria-label="한 명 늘리기">＋</button>
+          <button type="button" data-action="less" ${people <= DENOMINATOR_MIN ? 'disabled' : ''} aria-label="한 명 줄이기">−</button>
+          <output id="explore-denom-output" aria-live="polite">${people}명이 나눔 (1/${people})</output>
+          <button type="button" data-action="more" ${people >= DENOMINATOR_MAX ? 'disabled' : ''} aria-label="한 명 늘리기">＋</button>
         </div>
       </div>
       <div id="explore-exp2-bars" class="bar-pair">${barsHtml}</div>
@@ -1658,11 +1674,8 @@ app.addEventListener('click', async event => {
 
   // 2단계 빠른 등분 인원 버튼 클릭
   if (button.dataset.quickDenom !== undefined) {
-    exploreDenominator = Number(button.dataset.quickDenom);
-    filledPieces = 1;
-    exploreMoved = true;
     playSound('click');
-    updateExploreDOM();
+    setPeople(Number(button.dataset.quickDenom));
     return;
   }
 
@@ -1910,13 +1923,7 @@ app.addEventListener('click', async event => {
     classPollOpen[p] = true;
     render();
   } else if (action === 'less' || action === 'more') {
-    exploreDenominator = Math.max(
-      DENOMINATOR_MIN,
-      Math.min(DENOMINATOR_MAX, exploreDenominator + (action === 'more' ? 1 : -1)),
-    );
-    filledPieces = 1;
-    exploreMoved = true;
-    updateExploreDOM();
+    setPeople(Math.max(DENOMINATOR_MIN, Math.min(DENOMINATOR_MAX, peopleNow() + (action === 'more' ? 1 : -1))));
   } else if (action === 'fill-piece-add') {
     filledPieces = Math.min(exploreDenominator, filledPieces + 1);
     if (filledPieces === exploreDenominator) playSound('fanfare');
