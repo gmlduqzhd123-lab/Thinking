@@ -455,11 +455,17 @@ async function testAnswerFairnessAndAccess(browser) {
   await page.click('button[data-pick-poll="transfer"][data-pick-choice="D"]');
   await page.click('button[data-action="next"]');
   const fullTitle = await stampTitle();
+  await page.click('button[data-review-poll="transfer"]');
+  await page.click('button[data-pick-poll="transfer"][data-pick-choice="B"]');
+  await page.click('button[data-action="next"]');
   log('스탬프: 재선택과 응용 문제에 모두 답해야 획득', (halfTitle?.includes('0 / 3') ?? false) && (fullTitle?.includes('1 / 3') ?? false), `"${halfTitle}" → "${fullTitle}"`);
   const motion = await page.evaluate(() => getComputedStyle(document.querySelector('#confetti-burst')).animationName);
   log('동작 줄이기 설정 시 색종이 움직임 없음', motion === 'none', motion);
 
-  // 내용이 가장 많은 상태(학급 집계·모든 답변)와 화면 설정별 인쇄
+  // 내용이 가장 많은 상태(학급 집계·모든 답변·다시 볼 문제 두 칸)와 화면 설정별 인쇄
+  await page.click('button[data-step-index="2"]');
+  await page.click('button[data-pick-poll="again"][data-pick-choice="C"]');
+  await page.click('button[data-pick-poll="transfer"][data-pick-choice="D"]');
   await page.click('button[data-step-index="0"]');
   await page.click('[data-fold-title="tools"]');
   for (const [poll, step] of [['first', 0], ['again', 2], ['transfer', 2]]) {
@@ -489,6 +495,8 @@ async function testAnswerFairnessAndAccess(browser) {
   }
   await page.click('button[data-step-index="3"]');
   log('스탬프: 학급 거수 기록으로도 획득', (await stampTitle())?.includes('1 / 3') ?? false);
+  const handsOnly = await page.evaluate(() => [document.querySelector('.praise-badge').textContent, document.querySelectorAll('#confetti-burst').length, document.querySelectorAll('[data-review-poll], .journey-review').length]);
+  log('거수로만 답한 수업: 다시 볼 문제 표시 없이 탐구한 것을 칭찬', handsOnly[0].startsWith('끝까지 스스로') && handsOnly[1] === 1 && handsOnly[2] === 0, JSON.stringify(handsOnly));
 
   // 키보드 위치 유지 (마우스 조작은 기존처럼 Space 단축키 사용 가능)
   await page.reload();
@@ -1417,6 +1425,60 @@ async function testKakaoKeepsLesson(browser) {
   log('카카오톡에서 브라우저로 열어도 지금 보는 문제가 열리고, 답과 다른 주소 정보는 넘기지 않음', wrong.length === 0, wrong.join(' / '));
 }
 
+/** 4단계는 3단계에서 틀린 문제를 칭찬으로 덮지 않고, 어느 문제인지 알려 주고 그 문제로 돌려보내야 한다. */
+async function testResultReview(browser) {
+  // [처음 문제, 응용 문제, 안내 글, 색종이, 점선으로 두른 칸, 돌아갈 문제, 스탬프]
+  const cases = [
+    ['A', 'B', /^최고예요!/, 1, '', '', 1],
+    ['A', 'A', /^한 문제를 맞혔어요!.*한 번 더/, 0, '응용 문제', 'transfer', 1],
+    ['B', 'B', /^한 문제를 맞혔어요!.*한 번 더/, 0, '실험 후', 'again', 1],
+    ['C', 'A', /^끝까지 실험하고 답했어요!.*한 번 더/, 0, '실험 후,응용 문제', 'again', 1],
+    ['A', 'D', /^한 문제를 맞혔어요!.*한 번 더/, 0, '응용 문제', 'transfer', 1],
+    ['A', '', /답하지 않은 문제가 있어요/, 0, '', 'transfer', 0],
+    ['', 'A', /답하지 않은 문제가 있어요/, 0, '응용 문제', 'again', 0],
+    ['B', '', /답하지 않은 문제가 있어요/, 0, '실험 후', 'again', 0],
+  ];
+  const wrong = (await Promise.all(cases.map(async ([again, transfer, message, confetti, marked, back, stamp], i) => {
+    const page = await browser.newPage({ viewport: i % 2 ? { width: 390, height: 844 } : { width: 1180, height: 820 } });
+    const bad = [];
+    await page.goto(`${BASE}lesson.html`, { waitUntil: 'domcontentloaded' });
+    await page.click('button[data-step-index="2"]');
+    if (again) await page.click(`[data-pick-poll="again"][data-pick-choice="${again}"]`);
+    if (transfer) await page.click(`[data-pick-poll="transfer"][data-pick-choice="${transfer}"]`);
+    await page.click('button[data-step-index="3"]');
+    const seen = await page.evaluate(() => ({
+      message: document.querySelector('.praise-badge').textContent.trim(),
+      confetti: document.querySelectorAll('#confetti-burst').length,
+      marked: [...document.querySelectorAll('.journey-step')].filter(e => getComputedStyle(e).borderTopStyle === 'dashed' && e.textContent.includes('다시 볼 문제')).map(e => e.textContent.match(/실험 후|응용 문제/)[0]).join(),
+      tagged: (document.querySelector('.growth-journey-grid').textContent.match(/다시 볼 문제/g) ?? []).length,
+      back: document.querySelector('[data-review-poll]')?.dataset.reviewPoll ?? '',
+      stamp: Number(document.querySelector('.stamp-tour-board h3').textContent.match(/\d/)[0]),
+    }));
+    if (!message.test(seen.message)) bad.push('안내 글');
+    if (/작아/.test(seen.message)) bad.push('빈칸의 답이 먼저 보임');
+    if (seen.confetti !== confetti) bad.push('색종이');
+    if (seen.marked !== marked || seen.tagged !== marked.split(',').filter(Boolean).length) bad.push('점선');
+    if (seen.back !== back) bad.push('돌아갈 문제');
+    if (seen.stamp !== stamp) bad.push('스탬프');
+    if (back && seen.back === back) {
+      await page.click('[data-review-poll]');
+      const there = await page.evaluate(poll => {
+        const box = document.querySelector(`[data-pick-poll="${poll}"]`).closest('section').getBoundingClientRect();
+        return { step: document.querySelector('.step-pill.current').dataset.stepIndex, focus: `${document.activeElement.dataset.pickPoll} ${document.activeElement.dataset.pickChoice}`, seen: box.top >= -1 && box.top < innerHeight / 2 };
+      }, back);
+      if (there.step !== '2' || there.focus !== `${back} ${(back === 'again' ? again : transfer) || 'A'}` || !there.seen) bad.push(`돌아간 자리 ${JSON.stringify(there)}`);
+      // 다시 풀어 둘 다 맞히면 칭찬과 색종이가 나온다
+      await page.click('[data-pick-poll="again"][data-pick-choice="A"]');
+      await page.click('[data-pick-poll="transfer"][data-pick-choice="B"]');
+      await page.click('button[data-step-index="3"]');
+      if (!(await page.locator('.praise-badge').textContent()).startsWith('최고예요') || await page.locator('#confetti-burst').count() !== 1 || await page.locator('[data-review-poll]').count()) bad.push('다시 맞힌 뒤');
+    }
+    await page.close();
+    return bad.length ? `${again || '-'}·${transfer || '-'}: ${bad.join(', ')} ${JSON.stringify(seen)}` : '';
+  }))).filter(Boolean);
+  log('4단계: 틀린 문제는 점선으로 알려 주고 그 문제로 돌아가며, 색종이는 다시 볼 문제가 없을 때만', wrong.length === 0, wrong.join(' / '));
+}
+
 async function testRememberedSettings(browser) {
   const context = await browser.newContext();
   const page = await context.newPage();
@@ -1520,6 +1582,7 @@ try {
   await testAnswerLook(browser);
   await testBackKeepsQrLesson(launchOptions);
   await testKakaoKeepsLesson(browser);
+  await testResultReview(browser);
   await testRememberedSettings(browser);
   await testLessonAiPanelFeatures(browser);
 } finally {

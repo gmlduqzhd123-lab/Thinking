@@ -1051,13 +1051,18 @@ function renderResultPhase(): string {
 
   const againCorrect = myChoices.again === correctChoiceForPoll('again');
   const transferCorrect = myChoices.transfer === correctChoiceForPoll('transfer');
-  const growthMessage = againCorrect && transferCorrect
-    ? '최고예요! 단위분수의 크기를 비교하는 방법을 완벽하게 알아냈어요!'
-    : againCorrect || transferCorrect
-      ? '참 잘했어요! 더 많이 나눌수록 한 조각이 작아진다는 점을 발견했어요!'
-      : stampEarned
-        ? '끝까지 스스로 실험하며 단위분수의 비밀을 탐구했어요!'
-        : '아직 답하지 않은 문제가 있어요. 3단계의 두 문제에 답하면 스탬프를 받아요!';
+  // 정답이 아니거나 '잘 모르겠다'를 고른 문제. 칭찬만 하지 않고 다시 볼 길을 준다. 바로 아래 빈칸의 답(작아집니다)은 말하지 않는다.
+  const reviewPolls = (['again', 'transfer'] as const).filter(p => myChoices[p] !== null && myChoices[p] !== correctChoiceForPoll(p));
+  const backTo = (['again', 'transfer'] as const).find(p => !isPollAnswered(p) || reviewPolls.includes(p));
+  const growthMessage = !stampEarned
+    ? '아직 답하지 않은 문제가 있어요. 3단계의 두 문제에 답하면 스탬프를 받아요!'
+    : reviewPolls.length > 0
+      ? `${againCorrect || transferCorrect ? '한 문제를 맞혔어요!' : '끝까지 실험하고 답했어요!'} 점선으로 두른 문제는 한 번 더 살펴볼까요?`
+      : againCorrect && transferCorrect
+        ? '최고예요! 단위분수의 크기를 비교하는 방법을 완벽하게 알아냈어요!'
+        : '끝까지 스스로 실험하며 단위분수의 비밀을 탐구했어요!'; // 거수로만 답한 수업
+  const journeyMark = (poll: 'again' | 'transfer', correct: boolean): string => correct ? 'journey-correct' : reviewPolls.includes(poll) ? 'journey-review' : '';
+  const reviewTag = (poll: 'again' | 'transfer'): string => reviewPolls.includes(poll) ? ' <b>다시 볼 문제</b>' : '';
 
   const [firstPoll, againPoll, transferPoll] = [pollResult('first'), pollResult('again'), pollResult('transfer')];
   const people = (p: { right: number; n: number }): string => `${p.right}/${p.n}명`;
@@ -1107,16 +1112,19 @@ function renderResultPhase(): string {
   }).join('');
 
   return `<div class="step-card">
-    ${stampEarned ? `<div id="confetti-burst" class="confetti-burst" aria-hidden="true"><svg viewBox="0 0 600 28" preserveAspectRatio="none"><circle cx="45" cy="14" r="5" fill="#f59e0b"/><rect x="110" y="6" width="10" height="6" rx="2" fill="#3b82f6"/><circle cx="185" cy="18" r="6" fill="#10b981"/><rect x="260" y="5" width="12" height="6" rx="2" fill="#ec4899"/><circle cx="340" cy="16" r="5" fill="#8b5cf6"/><rect x="415" y="8" width="10" height="6" rx="2" fill="#f97316"/><circle cx="490" cy="12" r="6" fill="#06b6d4"/><rect x="550" y="6" width="10" height="6" rx="2" fill="#eab308"/></svg></div>` : ''}
+    ${stampEarned && reviewPolls.length === 0 ? `<div id="confetti-burst" class="confetti-burst" aria-hidden="true"><svg viewBox="0 0 600 28" preserveAspectRatio="none"><circle cx="45" cy="14" r="5" fill="#f59e0b"/><rect x="110" y="6" width="10" height="6" rx="2" fill="#3b82f6"/><circle cx="185" cy="18" r="6" fill="#10b981"/><rect x="260" y="5" width="12" height="6" rx="2" fill="#ec4899"/><circle cx="340" cy="16" r="5" fill="#8b5cf6"/><rect x="415" y="8" width="10" height="6" rx="2" fill="#f97316"/><circle cx="490" cy="12" r="6" fill="#06b6d4"/><rect x="550" y="6" width="10" height="6" rx="2" fill="#eab308"/></svg></div>` : ''}
     <h2 tabindex="-1">오늘의 발견 · 성장 카드와 스탬프</h2>
     <div class="solo-report-card" role="region" aria-label="내 생각의 성장 카드">
-      <p class="praise-badge">${growthMessage}</p>
+      <div class="praise-row">
+        <p class="praise-badge">${growthMessage}</p>
+        ${backTo ? `<button type="button" data-review-poll="${backTo}" class="secondary-btn">${stampEarned ? '3단계에서 다시 풀기' : '3단계로 돌아가기'}</button>` : ''}
+      </div>
       <div class="growth-journey-grid">
         <div class="journey-step"><span class="journey-label">처음 생각 (1/${fA}과 1/${fB})</span><strong>${choiceLabel(myChoices.first, fA, fB, 'first')}</strong></div>
         <div class="journey-arrow" aria-hidden="true">→</div>
-        <div class="journey-step ${againCorrect ? 'journey-correct' : ''}"><span class="journey-label">실험 후 (1/${fA}과 1/${fB})</span><strong>${choiceLabel(myChoices.again, fA, fB, 'again')} ${againCorrect ? '✓' : ''}</strong></div>
+        <div class="journey-step ${journeyMark('again', againCorrect)}"><span class="journey-label">실험 후 (1/${fA}과 1/${fB})${reviewTag('again')}</span><strong>${choiceLabel(myChoices.again, fA, fB, 'again')} ${againCorrect ? '✓' : ''}</strong></div>
         <div class="journey-arrow" aria-hidden="true">→</div>
-        <div class="journey-step ${transferCorrect ? 'journey-correct' : ''}"><span class="journey-label">응용 문제 (1/${tB}과 1/${tA})</span><strong>${choiceLabel(myChoices.transfer, tA, tB, 'transfer')} ${transferCorrect ? '✓' : ''}</strong></div>
+        <div class="journey-step ${journeyMark('transfer', transferCorrect)}"><span class="journey-label">응용 문제 (1/${tB}과 1/${tA})${reviewTag('transfer')}</span><strong>${choiceLabel(myChoices.transfer, tA, tB, 'transfer')} ${transferCorrect ? '✓' : ''}</strong></div>
       </div>
       ${metacogHtml}
       ${classSummaryHtml}
@@ -1533,6 +1541,21 @@ app.addEventListener('click', async event => {
     button.innerHTML = scaleLabel(nextScale === 'large');
     button.setAttribute('aria-pressed', String(nextScale === 'large'));
     saveSetting({ scale: nextScale });
+    return;
+  }
+
+  // 4단계에서 다시 볼 문제나 답하지 않은 문제로 바로 돌아간다
+  const reviewPoll = button.dataset.reviewPoll;
+  if (reviewPoll) {
+    stopSpeech();
+    stopTalkCountdown();
+    phase = 'check';
+    error = '';
+    render(true);
+    const choice = `[data-pick-poll="${reviewPoll}"]`;
+    const target = app.querySelector<HTMLElement>(`${choice}[aria-pressed="true"]`) ?? app.querySelector<HTMLElement>(choice);
+    target?.closest('section')?.scrollIntoView({ block: 'start' });
+    target?.focus({ preventScroll: true });
     return;
   }
 
