@@ -291,8 +291,8 @@ function resetSession(keepUnit = false, keepStamps = false, keepCustomPair = fal
   if (!keepUnit) {
     // 화면을 떠났다 돌아오면 답은 비우되, 문제는 QR·공유 주소가 정한 것으로 되돌린다
     ({ unit: selectedUnitId, pair: customPair } = lessonFromAddress());
-    // 떠나기 전에 묻던 창이 남아 있다가 문제를 바꾸지 않게 닫는다
-    document.querySelector<HTMLDialogElement>('#ys-ask-dialog')?.close();
+    // 떠나기 전에 열어 둔 창(지울지 묻는 창, 설치 안내)이 남아 다른 문제로 바꾸지 않게 닫는다
+    document.querySelectorAll<HTMLDialogElement>('dialog[open]').forEach(dialog => dialog.close());
   }
   if (!keepStamps) clearedUnits.clear();
   visualModel = 'bar';
@@ -1745,7 +1745,7 @@ app.addEventListener('click', async event => {
       render();
     });
   } else if (action === 'ys-install') {
-    void openInstall();
+    void openInstall(currentShareUrl());
   } else if (action === 'toggle-qr-modal' || action === 'close-qr') {
     qrModalOpen = !qrModalOpen;
     copyStatus = 'idle';

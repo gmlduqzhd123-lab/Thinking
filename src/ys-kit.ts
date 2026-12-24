@@ -43,12 +43,9 @@ export function installGuide(env: InstallEnv): InstallGuide {
   }
 }
 
-/** 카카오톡에서 같은 화면을 기본 브라우저로 여는 주소. 해시·검색어를 빼서 자료가 섞이지 않게 한다. */
+/** 카카오톡에서 pageUrl을 기본 브라우저로 여는 주소. 이야기·분수·큰글씨만 있는 수업 주소를 받아, 다른 자료가 섞이지 않게 한다. */
 export function kakaoOpenExternalUrl(pageUrl: string): string {
-  const url = new URL(pageUrl);
-  url.hash = "";
-  url.search = "";
-  return `kakaotalk://web/openExternal?url=${encodeURIComponent(url.href)}`;
+  return `kakaotalk://web/openExternal?url=${encodeURIComponent(pageUrl)}`;
 }
 
 type PromptEvent = Event & { prompt: () => Promise<void>; userChoice: Promise<unknown> };
@@ -83,13 +80,13 @@ function closeButton(dialog: HTMLDialogElement): HTMLButtonElement {
   return close;
 }
 
-function installDialog(guide: InstallGuide): HTMLDialogElement {
+function installDialog(guide: InstallGuide, pageUrl: string): HTMLDialogElement {
   document.getElementById('ys-install-dialog')?.remove();
   const dialog = makeDialog('ys-install-dialog', '앱으로 설치하기');
   if (guide.lead) dialog.append(el('p', 'ys-dialog-sub', guide.lead));
   if (guide.external) {
     const a = el('a', 'ys-dialog-close', guide.external);
-    a.href = kakaoOpenExternalUrl(location.href);
+    a.href = kakaoOpenExternalUrl(pageUrl);
     dialog.append(a);
   }
   if (guide.steps.length) {
@@ -124,7 +121,8 @@ export function installHidden(): boolean {
   return typeof window !== 'undefined' && standalone();
 }
 
-export async function openInstall(): Promise<void> {
+/** pageUrl: 카카오톡에서 다른 브라우저로 다시 열 수업 주소 */
+export async function openInstall(pageUrl: string): Promise<void> {
   if (deferred) {
     const event = deferred;
     deferred = null;
@@ -132,7 +130,7 @@ export async function openInstall(): Promise<void> {
     try { await event.userChoice; } catch { /* 창을 닫아도 앱은 그대로 동작 */ }
     return;
   }
-  installDialog(installGuide(installEnvironment(navigator))).showModal();
+  installDialog(installGuide(installEnvironment(navigator)), pageUrl).showModal();
 }
 
 if (typeof window !== 'undefined') {
