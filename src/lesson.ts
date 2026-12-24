@@ -1,4 +1,4 @@
-import { CHOICES, emptyCounts, parseParticipants, percentagePointChange, validateCounts, type Choice, type RawCounts } from './lesson-core';
+import { CHOICES, choiceOrder, emptyCounts, parseParticipants, percentagePointChange, validateCounts, type Choice, type RawCounts } from './lesson-core';
 import { MAX_PARTICIPANTS, DENOMINATOR_MIN, DENOMINATOR_MAX } from './constants';
 import { topic as m01 } from './units/m01';
 import { topic as m02 } from './units/m02';
@@ -380,19 +380,17 @@ function renderAgainVisual(dA: number, dB: number): string {
   return myChoices.again ? `<div class="bar-pair again-visual">${bar(dA, false, false, 'bar')}${bar(dB, false, false, 'bar')}</div>` : '';
 }
 
-// ─── 선택지 및 피드백 렌더링 (#4 항상 A만 정답인 구조 개선 포함) ────
-
-function isTransferReversed(poll: Poll): boolean {
-  return poll === 'transfer';
-}
+// ─── 선택지 및 피드백 렌더링 ────
 
 function correctChoiceForPoll(poll: Poll): Choice {
-  return isTransferReversed(poll) ? 'B' : 'A';
+  const { first, transfer } = activeDenominators();
+  const [dA, dB] = poll === 'transfer' ? transfer : first;
+  return choiceOrder(dA, dB)[0] === dA ? 'A' : 'B';
 }
 
-function choiceLabel(choice: Choice | null, dA: number, dB: number, poll: Poll = 'first'): string {
+function choiceLabel(choice: Choice | null, dA: number, dB: number): string {
   if (!choice) return '아직 선택하지 않음';
-  const [leftD, rightD] = isTransferReversed(poll) ? [dB, dA] : [dA, dB];
+  const [leftD, rightD] = choiceOrder(dA, dB);
   const labels: Record<Choice, string> = {
     A: `1/${leftD}이 더 크다`,
     B: `1/${rightD}이 더 크다`,
@@ -408,7 +406,7 @@ const feedbackClass = (correct: boolean): string => correct ? 'feedback-correct'
 
 function renderChoiceButtons(poll: Poll, dA: number, dB: number): string {
   const selected = myChoices[poll];
-  const [leftD, rightD] = isTransferReversed(poll) ? [dB, dA] : [dA, dB];
+  const [leftD, rightD] = choiceOrder(dA, dB);
   const labels = [
     `A. 1/${leftD}이 더 크다`,
     `B. 1/${rightD}이 더 크다`,
@@ -429,7 +427,7 @@ function renderInstantFeedback(poll: Poll, dA: number, dB: number): string {
   const selected = myChoices[poll];
   if (!selected) return '';
   if (poll === 'first') {
-    return `<p id="poll-note" class="solo-feedback-box" role="status">내 처음 생각: <strong>"${choiceLabel(selected, dA, dB, poll)}"</strong> · 2단계에서 직접 확인해 볼까요?</p>`;
+    return `<p id="poll-note" class="solo-feedback-box" role="status">내 처음 생각: <strong>"${choiceLabel(selected, dA, dB)}"</strong> · 2단계에서 직접 확인해 볼까요?</p>`;
   }
   const correctCh = correctChoiceForPoll(poll);
   if (selected === correctCh) {
@@ -475,7 +473,7 @@ function renderLivePollChart(poll: Poll, dA: number, dB: number): string {
     return `<div class="live-poll-chart" data-chart-poll="${poll}"><p class="chart-blind-msg">결과 공개 시 보기별 막대그래프가 표시됩니다.</p></div>`;
   }
   const counts = pollData[poll] ?? emptyCounts();
-  const [leftD, rightD] = isTransferReversed(poll) ? [dB, dA] : [dA, dB];
+  const [leftD, rightD] = choiceOrder(dA, dB);
   const labels: Record<Choice, string> = {
     A: `A (1/${leftD})`,
     B: `B (1/${rightD})`,
@@ -622,7 +620,7 @@ function renderBeforeAfterPollComparison(): string {
 /** #7 교사용 선택형 학급 인원 집계 (+1/-1 스마트보드 터치 카운터 & 결과 가리기 & 실시간 막대그래프 포함). */
 function renderOptionalClassPoll(poll: Poll, dA: number, dB: number): string {
   const counts = pollData[poll] ?? emptyCounts();
-  const [leftD, rightD] = isTransferReversed(poll) ? [dB, dA] : [dA, dB];
+  const [leftD, rightD] = choiceOrder(dA, dB);
   const labels = [`A (1/${leftD})`, `B (1/${rightD})`, 'C (같다)', 'D (모름)'];
   const participantsId = poll === 'transfer' ? 'participants-transfer' : 'participants';
 
@@ -649,6 +647,7 @@ function renderOptionalClassPoll(poll: Poll, dA: number, dB: number): string {
 /** 1단계: 주제 탭 → 질문 → 막대 → 보기 → (답을 고르면) 확신·이유 → 모양·힌트 버튼 → 교사 도구. */
 function renderThinkPhase(): string {
   const [firstA, firstB] = activeDenominators().first;
+  const [leftD, rightD] = choiceOrder(firstA, firstB);
   const story = storyDilemmas[selectedUnitId] ?? storyDilemmas.M01;
 
   const unitCards = TOPICS.map(u => {
@@ -660,7 +659,7 @@ function renderThinkPhase(): string {
 
   return `<div class="unit-card-bar" role="group" aria-label="탐구할 분수 이야기 고르기">${unitCards}<button type="button" id="random-unit-btn" data-action="random-unit" class="secondary-btn random-unit-pill ${customPair ? 'unit-card-active' : ''}" aria-pressed="${customPair !== null}">깜짝 분수${customPair ? ` <small>(1/${firstA}과 1/${firstB})</small>` : ''}</button></div>
     <div class="step-card">
-      <h2 tabindex="-1">처음 생각 고르기 · 1/${firstA}과 1/${firstB} 비교</h2>
+      <h2 tabindex="-1">처음 생각 고르기 · 1/${leftD}과 1/${rightD} 비교</h2>
       <div class="think-grid"><div>
       <div class="story-dilemma-card" role="region" aria-label="${story.badge}">
         <span class="story-badge">${story.badge}</span>
@@ -668,7 +667,7 @@ function renderThinkPhase(): string {
         <button type="button" data-action="speak-story" class="secondary-btn tts-btn">읽어주기</button>
         ${ttsSpoken ? '<p id="tts-status" class="tts-status" role="status">음성으로 읽어주었어요!</p>' : ''}
       </div>
-      <div class="bar-pair">${bar(firstA, !spoilerPreview)}${bar(firstB, !spoilerPreview)}</div>
+      <div class="bar-pair">${bar(leftD, !spoilerPreview)}${bar(rightD, !spoilerPreview)}</div>
       ${renderChoiceButtons('first', firstA, firstB)}
       ${renderInstantFeedback('first', firstA, firstB)}
       </div>
@@ -812,13 +811,14 @@ function expLink(no: 1 | 2 | 3 | 4 | 5 | 6, name: string): string {
 
 function renderAdaptiveMissionGuide(firstB: number): string {
   const lead = '<strong>맞춤 실험 미션</strong>:';
-  if (myChoices.first === 'B' || reasonSelected === '0') {
+  const right = correctChoiceForPoll('first');
+  if (myChoices.first === (right === 'A' ? 'B' : 'A') || reasonSelected === '0') {
     return `${lead} 분모(${firstB})가 클수록 조각도 클까요? ${expLink(1, '조각 포개기')} ${expLink(3, '전체 1 채우기')}`;
   }
   if (myChoices.first === 'C' || reasonSelected === '2') {
     return `${lead} 이 실험부터 확인해 보세요! ${expLink(4, '똑같이 나누기')} ${expLink(6, '전체 크기가 다를 때')}`;
   }
-  if (myChoices.first === 'A' || reasonSelected === '1') {
+  if (myChoices.first === right || reasonSelected === '1') {
     return `${lead} 이 실험에 도전해 보세요! ${expLink(2, '분모 자유 비교')} ${expLink(5, '수직선 깃발')}`;
   }
   return `${lead} 조각 크기부터 비교해 보세요! ${expLink(1, '조각 포개기')}`;
@@ -831,7 +831,7 @@ function renderFlagNumberLine(): string {
 /** 2단계: 탭형 카테고리 필터 + 2열 컴팩트 그리드 실험 + 하단 교사 독. */
 function renderExplorePhase(): string {
   const [firstA, firstB] = activeDenominators().first;
-  const myFirstText = choiceLabel(myChoices.first, firstA, firstB, 'first');
+  const myFirstText = choiceLabel(myChoices.first, firstA, firstB);
   const myReasonText = reasonSelected !== '' ? reasonStudentBubbles[Number(reasonSelected)] : '직접 실험으로 확인하기';
 
   const wA = 600 / firstA;
@@ -938,6 +938,8 @@ function renderExplorePhase(): string {
 /** 3단계: 2열 컴팩트 점검 카드 + 번개 미니게임 + 기차/추리 2열 퍼즐 + 하단 교사 독. */
 function renderCheckPhase(): string {
   const { first: [firstA, firstB], transfer: [transferA, transferB] } = activeDenominators();
+  const [againL, againR] = choiceOrder(firstA, firstB);
+  const [transferL, transferR] = choiceOrder(transferA, transferB);
 
   const duelScore = duelRounds.filter(r => duelPicks[r.id] === r.answer).length;
   const duelRowsHtml = duelRounds.map(r => {
@@ -986,16 +988,16 @@ function renderCheckPhase(): string {
     <h2 tabindex="-1">다시 점검하기 · 내 생각 확인</h2>
     <div class="check-grid-2col">
       <section class="check-subcard" aria-label="같은 문제 다시 선택하기">
-        <h3 id="again-title" tabindex="-1">1. 처음 문제 다시 고르기 (1/${firstA}과 1/${firstB})</h3>
-        <p class="first-memory-tag">1단계 처음 생각: <strong>${choiceLabel(myChoices.first, firstA, firstB, 'first')}</strong></p>
+        <h3 id="again-title" tabindex="-1">1. 처음 문제 다시 고르기 (1/${againL}과 1/${againR})</h3>
+        <p class="first-memory-tag">1단계 처음 생각: <strong>${choiceLabel(myChoices.first, firstA, firstB)}</strong></p>
         ${renderChoiceButtons('again', firstA, firstB)}
         ${renderInstantFeedback('again', firstA, firstB)}
-        ${renderAgainVisual(firstA, firstB)}
+        ${renderAgainVisual(againL, againR)}
         ${renderConfidencePicker('again')}
       </section>
       <section class="check-subcard" aria-label="한 걸음 더 새로운 응용 문제">
-        <h3 id="transfer-title" tabindex="-1">2. 응용 문제 도전 (<strong>1/${transferB}</strong>과 <strong>1/${transferA}</strong>)</h3>
-        ${renderTransferVisual(transferB, transferA)}
+        <h3 id="transfer-title" tabindex="-1">2. 응용 문제 도전 (<strong>1/${transferL}</strong>과 <strong>1/${transferR}</strong>)</h3>
+        ${renderTransferVisual(transferL, transferR)}
         ${renderChoiceButtons('transfer', transferA, transferB)}
         ${renderInstantFeedback('transfer', transferA, transferB)}
       </section>
@@ -1052,6 +1054,7 @@ function renderResultPhase(): string {
   const stampEarned = isPollAnswered('again') && isPollAnswered('transfer');
   if (stampEarned) clearedUnits.add(selectedUnitId);
   const { first: [fA, fB], transfer: [tA, tB] } = activeDenominators();
+  const [firstPair, transferPair] = [choiceOrder(fA, fB), choiceOrder(tA, tB)].map(([l, r]) => `(1/${l}과 1/${r})`);
   const story = storyDilemmas[selectedUnitId] ?? storyDilemmas.M01;
   const blankText = notebookBlankRevealed ? '작아집니다' : ruleChoice === 'bigger' ? '커집니다(?)' : ruleChoice === 'same' ? '같습니다(?)' : '______';
 
@@ -1081,7 +1084,7 @@ function renderResultPhase(): string {
     classSummaryParts.push(`${firstPoll ? '처음' : '재선택'} 정답(1/${fA}) 인원: <strong>${people((firstPoll ?? againPoll)!)}</strong>`);
   }
   if (transferPoll) {
-    classSummaryParts.push(`응용 문제 정답(1/${tA}, B번) 인원: <strong>${people(transferPoll)}</strong>`);
+    classSummaryParts.push(`응용 문제 정답(1/${tA}, ${correctChoiceForPoll('transfer')}번) 인원: <strong>${people(transferPoll)}</strong>`);
   }
   const classSummaryHtml = classSummaryParts.length > 0
     ? `<p class="comparison"><strong>학급 집계 요약</strong>: ${classSummaryParts.join(' · ')}</p>`
@@ -1126,11 +1129,11 @@ function renderResultPhase(): string {
         ${backTo ? `<button type="button" data-review-poll="${backTo}" class="secondary-btn">${stampEarned ? '3단계에서 다시 풀기' : '3단계로 돌아가기'}</button>` : ''}
       </div>
       <div class="growth-journey-grid">
-        <div class="journey-step"><span class="journey-label">처음 생각 (1/${fA}과 1/${fB})</span><strong>${choiceLabel(myChoices.first, fA, fB, 'first')}</strong></div>
+        <div class="journey-step"><span class="journey-label">처음 생각 ${firstPair}</span><strong>${choiceLabel(myChoices.first, fA, fB)}</strong></div>
         <div class="journey-arrow" aria-hidden="true">→</div>
-        <div class="journey-step ${journeyMark('again', againCorrect)}"><span class="journey-label">실험 후 (1/${fA}과 1/${fB})${reviewTag('again')}</span><strong>${choiceLabel(myChoices.again, fA, fB, 'again')} ${againCorrect ? '✓' : ''}</strong></div>
+        <div class="journey-step ${journeyMark('again', againCorrect)}"><span class="journey-label">실험 후 ${firstPair}${reviewTag('again')}</span><strong>${choiceLabel(myChoices.again, fA, fB)} ${againCorrect ? '✓' : ''}</strong></div>
         <div class="journey-arrow" aria-hidden="true">→</div>
-        <div class="journey-step ${journeyMark('transfer', transferCorrect)}"><span class="journey-label">응용 문제 (1/${tB}과 1/${tA})${reviewTag('transfer')}</span><strong>${choiceLabel(myChoices.transfer, tA, tB, 'transfer')} ${transferCorrect ? '✓' : ''}</strong></div>
+        <div class="journey-step ${journeyMark('transfer', transferCorrect)}"><span class="journey-label">응용 문제 ${transferPair}${reviewTag('transfer')}</span><strong>${choiceLabel(myChoices.transfer, tA, tB)} ${transferCorrect ? '✓' : ''}</strong></div>
       </div>
       ${metacogHtml}
       ${classSummaryHtml}

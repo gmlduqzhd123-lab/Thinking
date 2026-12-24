@@ -123,7 +123,7 @@ async function testLessonFeatures(browser) {
   log('개선 #3: 첫 화면 3개 단원 카드 1클릭 전환 제공', (await unitCards.count()) === 3);
   await page.click('button[data-unit-id="M02"]');
   const h2M02 = await page.locator('#step h2').textContent();
-  log('개선 #3: 단원 카드 클릭 즉시 해당 분수 문제(1/4 vs 1/7) 시작', h2M02?.includes('1/4과 1/7') ?? false, `"${h2M02}"`);
+  log('개선 #3: 단원 카드 클릭 즉시 해당 분수 문제(1/4 vs 1/7) 시작', h2M02?.includes('1/7과 1/4') ?? false, `"${h2M02}"`);
   await page.click('button[data-unit-id="M01"]');
 
   // #5 & #9. 불필요한 상단 노란 경고 박스 및 타이머 박스 제거 확인
@@ -348,7 +348,7 @@ async function testLessonFeatures(browser) {
   await page.click('#ys-ask-dialog button:has-text("지우고")'); // 앞에서 거수 기록을 적었으므로 먼저 묻는다
   await page.locator('#ys-ask-dialog').waitFor({ state: 'detached' });
   const nextUnitH2 = await page.locator('#step h2').textContent();
-  log('재미 개선 #9: 다음 이야기 도전하기 버튼으로 즉시 다음 주제(1/4 vs 1/7) 시작', nextUnitH2?.includes('1/4과 1/7') ?? false);
+  log('재미 개선 #9: 다음 이야기 도전하기 버튼으로 즉시 다음 주제(1/4 vs 1/7) 시작', nextUnitH2?.includes('1/7과 1/4') ?? false);
 
   // 제로클러터 10대 전략 추가 검증 (미니 분수 아이콘, 수업 QR 모달, 깜짝 분수 뽑기, SVG 직접 터치, 1:1 대결 모드, 프리젠터 리모컨 키)
   const cuts = () => page.locator('.think-grid .bar-pair .bar-gap').count();
@@ -1167,10 +1167,10 @@ async function testKeepsRecords(browser) {
   const again = { asked: await ask.count(), title: await title(), picked: await page.locator('.solo-choice-btn[aria-pressed="true"]').count() };
   await goto(3);
   again.stamp = await page.locator('.stamp-tour-board h3').textContent();
-  log('다시 하기: 묻지 않고 답만 비우며, 받은 분수와 스탬프는 그대로', again.asked === 0 && again.title.includes('1/3과 1/8') && again.picked === 0 && again.stamp.includes('1 / 3'), JSON.stringify(again));
+  log('다시 하기: 묻지 않고 답만 비우며, 받은 분수와 스탬프는 그대로', again.asked === 0 && again.title.includes('1/8과 1/3') && again.picked === 0 && again.stamp.includes('1 / 3'), JSON.stringify(again));
   await goto(0);
   await page.click('button[data-unit-id="M02"]');
-  log('깜짝 분수에서 이야기 카드를 누르면 원래 이야기로', (await title()).includes('1/4과 1/7'), await title());
+  log('깜짝 분수에서 이야기 카드를 누르면 원래 이야기로', (await title()).includes('1/7과 1/4'), await title());
 
   // 이미 고른 카드는 다시 눌러도 그대로
   await page.click('button[data-pick-poll="first"][data-pick-choice="B"]');
@@ -1340,14 +1340,14 @@ async function testAnswerLook(browser) {
 /** QR로 들어왔다가 다른 페이지에 갔다 '뒤로' 돌아와도 같은 문제여야 한다. 브라우저의 진짜 '뒤로' 저장 화면(bfcache)을 켜고 본다. */
 async function testBackKeepsQrLesson(options) {
   const browser = await chromium.launch({ ...options, ignoreDefaultArgs: ['--disable-back-forward-cache'] });
-  // [주소, 돌아왔을 때 이야기, 두 분모, 떠나기 전에 더 누를 것]. 고른 답은 비고, 열어 둔 창도 남지 않아야 한다.
+  // [주소, 돌아왔을 때 이야기, 보기 A·B의 분모, 떠나기 전에 더 누를 것]. 고른 답은 비고, 열어 둔 창도 남지 않아야 한다.
   const cases = [
-    ['?topic=2&pair=3-8', '깜짝 분수', '3,8'],
-    ['?topic=2', '피자', '4,7'],
-    ['?unit=M03&scale=large', '색테이프', '2,6'],
-    ['?topic=2&pair=3-8', '깜짝 분수', '3,8', '[data-unit-id="M01"]'],
-    ['?topic=2&pair=3-8', '깜짝 분수', '3,8', '[data-vote-poll="first"][data-vote-choice="A"][data-vote-delta="1"]', '[data-unit-id="M01"]'],
-    ['?topic=2&pair=3-8', '깜짝 분수', '3,8', '[data-unit-id="M03"]', '[data-action="ys-install"]'],
+    ['?topic=2&pair=3-8', '깜짝 분수', '8,3'],
+    ['?topic=2', '피자', '7,4'],
+    ['?unit=M03&scale=large', '색테이프', '6,2'],
+    ['?topic=2&pair=3-8', '깜짝 분수', '8,3', '[data-unit-id="M01"]'],
+    ['?topic=2&pair=3-8', '깜짝 분수', '8,3', '[data-vote-poll="first"][data-vote-choice="A"][data-vote-delta="1"]', '[data-unit-id="M01"]'],
+    ['?topic=2&pair=3-8', '깜짝 분수', '8,3', '[data-unit-id="M03"]', '[data-action="ys-install"]'],
     ['?topic=9&pair=8-3', '초코바', '3,5'],
     ['', '초코바', '3,5', '#random-unit-btn'],
   ];
@@ -1423,6 +1423,86 @@ async function testKakaoKeepsLesson(browser) {
     return right ? '' : `${query} ${tap ?? ''}: ${label} ${href} — ${shown} → ${opened}`;
   }))).filter(Boolean);
   log('카카오톡에서 브라우저로 열어도 지금 보는 문제가 열리고, 답과 다른 주소 정보는 넘기지 않음', wrong.length === 0, wrong.join(' / '));
+}
+
+/**
+ * 정답 자리가 문제마다 달라도 제목·막대·보기·거수 칸의 순서가 같고, 맞고 틀림을 끝까지 바르게 가른다.
+ * 거수 투표를 위해 칠판과 학생 기기의 A·B는 같아야 한다.
+ */
+async function testAnswerPlaces(browser) {
+  // 이야기 3개, 깜짝 분수 6개(앱이 내는 차례대로), 주소로만 열 수 있는 끝쪽 분수
+  const queries = ['', '?topic=2', '?topic=3', ...['2-5', '3-7', '4-9', '2-8', '3-10', '5-12', '2-3', '10-12', '11-12'].map(p => `?pair=${p}`)];
+  const lesson = async (query, options, wrongWay) => {
+    const context = await browser.newContext(options);
+    const page = await context.newPage();
+    const [bad, asked] = [[], []];
+    const say = (ok, text) => { if (!ok) bad.push(text); };
+    const click = selector => page.click(selector);
+    // 이 문제의 제목·막대·보기·거수 칸이 적은 분모 순서
+    const orders = (poll, title) => page.evaluate(([poll, title]) => {
+      const box = poll === 'first' ? document.querySelector('.think-grid') : document.querySelector(title).closest('section');
+      const nums = text => [...text.replace(/\s/g, '').matchAll(/1\/(\d+)/g)].map(m => m[1]);
+      const texts = selector => [...document.querySelectorAll(selector)].map(e => e.textContent).join(' ');
+      return {
+        제목: nums(document.querySelector(title).textContent).join(),
+        막대: [...box.querySelectorAll('.bar-pair .fraction')].map(e => nums(e.querySelector('figcaption').textContent)[0]).join(),
+        보기: nums(texts(`[data-pick-poll="${poll}"]`)).join(),
+        거수: nums([...document.querySelectorAll(`[data-poll-details="${poll}"] .poll-counter-card label`)].map(e => e.textContent).join(' ')).join(),
+        그래프: nums(texts(`[data-chart-poll="${poll}"] .poll-bar-label`)).join(),
+      };
+    }, [poll, title]);
+    const answer = async (poll, title) => {
+      const before = await orders(poll, title);
+      const order = before.보기.split(',').map(Number);
+      const rightLetter = order[0] < order[1] ? 'A' : 'B';
+      asked.push(`${rightLetter}:${order}`);
+      await click(`[data-pick-poll="${poll}"][data-pick-choice="${wrongWay ? (rightLetter === 'A' ? 'B' : 'A') : rightLetter}"]`);
+      for (const [name, seen] of [...Object.entries(before), ...Object.entries(await orders(poll, title))]) {
+        say(seen === String(order) || (name === '막대' && poll === 'again' && seen === ''), `${poll} ${name} ${seen}≠${order}`);
+      }
+      // 예시 인원은 3단계에서 정답 쪽이 80%이다
+      await page.evaluate(() => { for (const d of document.querySelectorAll('.teacher-tools, .class-poll-details')) d.open = true; });
+      await click(`[data-action="fill-sample"][data-target-poll="${poll}"]`);
+      return { rightLetter, right: Math.min(...order), box: poll === 'first' ? null : page.locator(title).locator('xpath=ancestor::section[1]') };
+    };
+    await page.goto(`${BASE}lesson.html${query}`, { waitUntil: 'domcontentloaded' });
+    await answer('first', '#step h2');
+    await click('button[data-step-index="1"]');
+    const mission = await page.locator('.exp-link').evaluateAll(links => links.map(e => e.dataset.gotoExp).join());
+    say(mission.startsWith(wrongWay ? '1,3' : '2,5'), `맞춤 미션 ${mission}`);
+    await click('button[data-step-index="2"]');
+    const results = [];
+    for (const [poll, title] of [['again', '#again-title'], ['transfer', '#transfer-title']]) {
+      const { rightLetter, right, box } = await answer(poll, title);
+      const text = (await box.locator('.answer').first().textContent()).replace(/\s/g, '');
+      say(wrongWay ? text.includes(`1/${right}(${rightLetter}번)이더큽니다`) : text.startsWith(`정답이에요!덜나눈1/${right}이`), `${poll} 풀이 "${text}"`);
+      say(await box.locator('.choice-correct').count() === (wrongWay ? 0 : 1), `${poll} 맞음 표시`);
+      results.push([rightLetter, right]);
+    }
+    await click('button[data-step-index="3"]');
+    say(await page.locator('.journey-correct').count() === (wrongWay ? 0 : 2) && await page.locator('.journey-review').count() === (wrongWay ? 2 : 0), '4단계 표시');
+    const labels = (await page.locator('.journey-label').allTextContents()).map(t => t.replace(/\s/g, '').match(/1\/(\d+)과1\/(\d+)/)?.slice(1).join());
+    say(labels.join('|') === [asked[0], asked[1], asked[2]].map(a => a.split(':')[1]).join('|'), `4단계 문제 이름 ${labels}`);
+    const summary = (await page.locator('.comparison').first().textContent()).replace(/\s/g, '');
+    say(summary.includes(`재선택정답(1/${results[0][1]})인원:8/20명→16/20명`) && summary.includes(`응용문제정답(1/${results[1][1]},${results[1][0]}번)인원:16/20명`), `학급 요약 "${summary}"`);
+    await context.close();
+    say(asked[0] === asked[1], `처음 문제와 다시 고르기가 다름 ${asked}`);
+    return { bad: bad.map(b => `${query || '첫 이야기'}${wrongWay ? '(틀림)' : ''} ${b}`), asked };
+  };
+  const board = { viewport: { width: 1280, height: 800 } };
+  const tablet = { viewport: { width: 390, height: 844 }, hasTouch: true, colorScheme: 'dark' };
+  const [bad, places] = [[], []];
+  for (let i = 0; i < queries.length; i += 3) {
+    await Promise.all(queries.slice(i, i + 3).map(async (query, j) => {
+      const [onBoard, onTablet] = await Promise.all([lesson(query, board, false), lesson(query, tablet, true)]);
+      bad.push(...onBoard.bad, ...onTablet.bad);
+      if (String(onBoard.asked) !== String(onTablet.asked)) bad.push(`${query} 칠판 ${onBoard.asked} / 학생 ${onTablet.asked}`);
+      places[i + j] = onBoard.asked[0][0] + onBoard.asked[2][0];
+    }));
+  }
+  log('정답 자리가 달라도 제목·막대·보기·거수·풀이·4단계가 맞고, 칠판과 학생 화면의 A·B가 같음', bad.length === 0, bad.slice(0, 6).join(' / '));
+  const mixed = list => [0, 1].every(k => new Set(list.map(p => p[k])).size === 2) && list.some(p => p[0] === p[1]) && list.some(p => p[0] !== p[1]);
+  log('정답 자리: 이야기 3개끼리도, 깜짝 분수 6개끼리도 1번·2번의 정답이 한쪽에 몰리지 않음', mixed(places.slice(0, 3)) && mixed(places.slice(3, 9)), places.join(' '));
 }
 
 /** 3단계 1번도 답을 고르면 비교 막대를 보여 준다. 보기 버튼은 제자리에 있고, 2번에서 모양을 바꿔도 그대로여야 한다. */
@@ -1671,6 +1751,7 @@ try {
   await testAnswerLook(browser);
   await testBackKeepsQrLesson(launchOptions);
   await testKakaoKeepsLesson(browser);
+  await testAnswerPlaces(browser);
   await testAgainPicture(browser);
   await testKeyboardStaysPut(browser);
   await testResultReview(browser);
