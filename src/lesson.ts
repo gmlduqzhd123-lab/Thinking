@@ -104,7 +104,7 @@ let randomPairIdx = 0;
 let visualModel: VisualModel = 'bar';
 let phase: Phase = 'think';
 let soundEnabled = true;
-let ttsSpoken = false;
+let ttsNote = '';
 let spoilerPreview = false;
 let patternMode = false;
 let myChoices: Record<Poll, Choice | null> = { first: null, again: null, transfer: null };
@@ -269,7 +269,7 @@ function storyLead(): string {
   return `"${a}보다 ${withSubject(b)} 더 크니까 1/${b} ${piece} 1/${a}보다 더 ${big} 않을까?"`;
 }
 
-const canSpeak = () => 'speechSynthesis' in window && 'SpeechSynthesisUtterance' in window;
+const CANNOT_SPEAK = '이 브라우저에서는 소리로 읽을 수 없어요.';
 
 
 function stopTalkCountdown() {
@@ -295,7 +295,7 @@ function resetSession(keepUnit = false, keepStamps = false, keepCustomPair = fal
   if (!keepStamps) clearedUnits.clear();
   visualModel = 'bar';
   phase = 'think';
-  ttsSpoken = false;
+  ttsNote = '';
   spoilerPreview = false;
   patternMode = false;
   myChoices = { first: null, again: null, transfer: null };
@@ -663,7 +663,7 @@ function renderThinkPhase(): string {
         <span class="story-badge">${story.badge}</span>
         <p class="question-lead"><strong>${storyLead()}</strong></p>
         <button type="button" data-action="speak-story" class="secondary-btn tts-btn">읽어주기</button>
-        ${ttsSpoken ? `<p id="tts-status" class="tts-status" role="status">${canSpeak() ? '안 들리면 기기 소리를 켜 주세요.' : '이 브라우저에서는 소리로 읽을 수 없어요.'}</p>` : ''}
+        ${ttsNote ? `<p id="tts-status" class="tts-status" role="status">${ttsNote}</p>` : ''}
       </div>
       <div class="bar-pair">${bar(leftD, !spoilerPreview)}${bar(rightD, !spoilerPreview)}</div>
       ${renderChoiceButtons('first', firstA, firstB)}
@@ -1831,16 +1831,21 @@ app.addEventListener('click', async event => {
     playSound('click');
     render();
   } else if (action === 'speak-story') {
-    ttsSpoken = true;
+    const canSpeak = window.speechSynthesis && 'SpeechSynthesisUtterance' in window;
+    ttsNote = canSpeak ? '안 들리면 소리를 켜세요.' : CANNOT_SPEAK;
     playSound('click');
-    if (canSpeak()) {
-      stopSpeech();
-      const story = (storyDilemmas[selectedUnitId] ?? storyDilemmas.M01).badge;
-      const u = new SpeechSynthesisUtterance(readFractions(`${story}. ${storyLead().replace(/"/g, '')} ${thinkQuestion()}`));
-      u.lang = 'ko-KR';
-      window.speechSynthesis.speak(u);
-    }
     render();
+    if (!canSpeak) return;
+    stopSpeech();
+    const story = (storyDilemmas[selectedUnitId] ?? storyDilemmas.M01).badge;
+    const u = new SpeechSynthesisUtterance(readFractions(`${story}. ${storyLead().replace(/"/g, '')} ${thinkQuestion()}`));
+    u.lang = 'ko-KR';
+    // 기기에 목소리가 없으면 읽지 못한다. 다시 누르거나 단계를 옮겨 멈춘 것은 실패가 아니다.
+    u.onerror = event => {
+      const note = app.querySelector('#tts-status');
+      if (note && !['canceled', 'interrupted'].includes(event.error)) note.textContent = ttsNote = CANNOT_SPEAK;
+    };
+    window.speechSynthesis.speak(u);
   } else if (action === 'toggle-model') {
     visualModel = visualModel === 'circle' ? 'bar' : 'circle';
     render();

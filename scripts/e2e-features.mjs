@@ -140,7 +140,7 @@ async function testLessonFeatures(browser) {
   log('재미 개선 #1: 캐릭터 고민(스토리 딜레마) 도입', storyCard?.includes('민수') ?? false);
   await page.click('button[data-action="speak-story"]');
   const ttsStatus = await page.locator('#tts-status').textContent();
-  log('추가 개발 #5: 이야기 음성 읽어주기(TTS) 및 효과음 토글 작동', (ttsStatus?.includes('기기 소리를 켜 주세요') ?? false) && (await page.locator('#sound-toggle').count()) === 1);
+  log('추가 개발 #5: 이야기 음성 읽어주기(TTS) 및 효과음 토글 작동', /소리를 켜세요|읽을 수 없어요/.test(ttsStatus ?? '') && (await page.locator('#sound-toggle').count()) === 1);
   const talkBanner = await page.locator('.teacher-talk-banner').textContent();
   log('재미 개선 #7: 교실 수업용 선생님 질문 톡 제공', talkBanner?.includes('선생님 질문 톡') ?? false);
 
@@ -810,19 +810,42 @@ async function testThinkQuestion(browser) {
   }))).filter(Boolean);
   log('1단계 제목이 질문이고, 읽어주기가 친구 생각과 질문을 차례로 읽음', wrong.length === 0, wrong.join(' / '));
 
-  // 카카오톡 안처럼 소리 읽기가 없는 브라우저에서는 읽었다고 하지 않는다
-  const mute = await browser.newPage();
-  const errors = [];
-  mute.on('pageerror', e => errors.push(e.message));
-  await mute.addInitScript(() => { delete window.speechSynthesis; });
-  await mute.goto(`${BASE}lesson.html`, { waitUntil: 'domcontentloaded' });
-  const gone = await mute.evaluate(() => !('speechSynthesis' in window));
-  await mute.click('[data-action="speak-story"]');
-  const told = await mute.locator('#tts-status').textContent();
-  await mute.click('[data-action="next"]');
-  const moved = await mute.locator('#step h2').textContent();
-  await mute.close();
-  log('소리 읽기가 없는 브라우저에서는 읽을 수 없다고 알림', gone && told === '이 브라우저에서는 소리로 읽을 수 없어요.' && moved.includes('직접 실험하기') && errors.length === 0, `${gone} "${told}" ${errors.join()}`);
+  // 소리로 읽을 수 없으면 읽었다고 하지 않는다. 다시 눌러 멈춘 것은 실패가 아니다. 안내 글이 나와도 막대와 보기는 움직이지 않는다.
+  const [ok, cannot] = ['안 들리면 소리를 켜세요.', '이 브라우저에서는 소리로 읽을 수 없어요.'];
+  const voices = [['잘 읽음', '', ok], ['다시 눌러 멈춤', 'interrupted', ok], ['목소리 없음', 'synthesis-failed', cannot], ['읽기 기능 없음', null, cannot]];
+  const screens = [[390, 844, '?topic=1'], [320, 568, '?topic=2&scale=large'], [820, 1180, '?topic=3&scale=large'], [1536, 864, '?topic=1', true], [1920, 1080, '?topic=3', true]];
+  const off = (await Promise.all(voices.map(async ([name, error, note], i) => {
+    const bad = [];
+    for (const [width, height, query, board] of i % 2 ? screens : screens.toReversed()) {
+      const page = await browser.newPage({ viewport: { width, height } });
+      page.on('pageerror', e => bad.push(e.message));
+      await page.addInitScript(reason => {
+        if (reason === null) delete window.speechSynthesis;
+        else window.speechSynthesis.speak = u => { if (reason) setTimeout(() => u.onerror({ error: reason }), 20); };
+      }, error);
+      await page.goto(`${BASE}lesson.html${query}`, { waitUntil: 'domcontentloaded' });
+      if (board) await page.click('#board-toggle');
+      await page.evaluate(() => document.fonts.ready);
+      const look = () => page.evaluate(() => {
+        const box = s => document.querySelector(s).getBoundingClientRect();
+        const top = box('.tts-btn').top;
+        const title = document.createRange();
+        title.selectNodeContents(document.querySelector('#step h2'));
+        const near = document.querySelector('#tts-status')?.getBoundingClientRect();
+        const covers = near && [...title.getClientRects(), box('.tts-btn'), box('.question-lead')].some(r => near.left < r.right - 1 && near.right > r.left + 1 && near.top < r.bottom - 1 && near.bottom > r.top + 1);
+        return { place: ['.bar-pair', '.solo-choice-btn'].map(s => Math.round(box(s).top - top)).join(), note: document.querySelector('#tts-status')?.textContent, covers: Boolean(covers), left: near?.left ?? 0 };
+      });
+      const before = await look();
+      await page.click('[data-action="speak-story"]');
+      await page.waitForTimeout(60);
+      await page.click('[data-pick-poll="first"][data-pick-choice="D"]'); // 다시 그려도 안내 글이 남는다
+      const after = await look();
+      await page.close();
+      if (after.note !== note || after.place !== before.place || after.covers || after.left < 0) bad.push(`${width}px ${JSON.stringify([before, after])}`);
+    }
+    return bad.length ? `${name}: ${bad.join(', ')}` : '';
+  }))).filter(Boolean);
+  log('읽어주기 안내 글: 읽을 수 없으면 그렇다고 알리고, 막대와 보기를 밀지 않음', off.length === 0, off.join(' / '));
 }
 
 // 막대와 수직선은 왼쪽 끝과 전체 길이가 같게 위아래로 놓여야 한 조각의 길이를 바로 견줄 수 있다
