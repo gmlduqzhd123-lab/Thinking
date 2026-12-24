@@ -981,14 +981,14 @@ function renderCheckPhase(): string {
     <h2 tabindex="-1">다시 점검하기 · 내 생각 확인</h2>
     <div class="check-grid-2col">
       <section class="check-subcard" aria-label="같은 문제 다시 선택하기">
-        <h3>1. 처음 문제 다시 고르기 (1/${firstA}과 1/${firstB})</h3>
+        <h3 id="again-title" tabindex="-1">1. 처음 문제 다시 고르기 (1/${firstA}과 1/${firstB})</h3>
         <p class="first-memory-tag">1단계 처음 생각: <strong>${choiceLabel(myChoices.first, firstA, firstB, 'first')}</strong></p>
         ${renderChoiceButtons('again', firstA, firstB)}
         ${renderInstantFeedback('again', firstA, firstB)}
         ${renderConfidencePicker('again')}
       </section>
       <section class="check-subcard" aria-label="한 걸음 더 새로운 응용 문제">
-        <h3>2. 응용 문제 도전 (<strong>1/${transferB}</strong>과 <strong>1/${transferA}</strong>)</h3>
+        <h3 id="transfer-title" tabindex="-1">2. 응용 문제 도전 (<strong>1/${transferB}</strong>과 <strong>1/${transferA}</strong>)</h3>
         ${renderTransferVisual(transferB, transferA)}
         ${renderChoiceButtons('transfer', transferA, transferB)}
         ${renderInstantFeedback('transfer', transferA, transferB)}
@@ -1544,7 +1544,8 @@ app.addEventListener('click', async event => {
     return;
   }
 
-  // 4단계에서 다시 볼 문제나 답하지 않은 문제로 바로 돌아간다
+  // 4단계에서 다시 볼 문제나 답하지 않은 문제로 바로 돌아간다.
+  // 보기가 아니라 문제 제목에 초점을 둔다. 이어서 엔터나 스페이스를 눌러도 답이 골라지지 않게 하려는 것이다.
   const reviewPoll = button.dataset.reviewPoll;
   if (reviewPoll) {
     stopSpeech();
@@ -1552,10 +1553,9 @@ app.addEventListener('click', async event => {
     phase = 'check';
     error = '';
     render(true);
-    const choice = `[data-pick-poll="${reviewPoll}"]`;
-    const target = app.querySelector<HTMLElement>(`${choice}[aria-pressed="true"]`) ?? app.querySelector<HTMLElement>(choice);
-    target?.closest('section')?.scrollIntoView({ block: 'start' });
-    target?.focus({ preventScroll: true });
+    const title = app.querySelector<HTMLElement>(`#${reviewPoll}-title`);
+    title?.closest('section')?.scrollIntoView({ block: 'start' });
+    title?.focus({ preventScroll: true });
     return;
   }
 

@@ -1464,9 +1464,17 @@ async function testResultReview(browser) {
       await page.click('[data-review-poll]');
       const there = await page.evaluate(poll => {
         const box = document.querySelector(`[data-pick-poll="${poll}"]`).closest('section').getBoundingClientRect();
-        return { step: document.querySelector('.step-pill.current').dataset.stepIndex, focus: `${document.activeElement.dataset.pickPoll} ${document.activeElement.dataset.pickChoice}`, seen: box.top >= -1 && box.top < innerHeight / 2 };
+        return { step: document.querySelector('.step-pill.current').dataset.stepIndex, focus: document.activeElement.id, seen: box.top >= -1 && box.top < innerHeight / 2 };
       }, back);
-      if (there.step !== '2' || there.focus !== `${back} ${(back === 'again' ? again : transfer) || 'A'}` || !there.seen) bad.push(`돌아간 자리 ${JSON.stringify(there)}`);
+      if (there.step !== '2' || there.focus !== `${back}-title` || !there.seen) bad.push(`돌아간 자리 ${JSON.stringify(there)}`);
+      // 이어서 누른 엔터·스페이스는 답이 되지 않고, 숫자 키는 돌아간 문제의 답만 바꾼다
+      const picked = () => page.evaluate(() => ['again', 'transfer'].map(p => document.querySelector(`[data-pick-poll="${p}"][aria-pressed="true"]`)?.dataset.pickChoice ?? '').join('·'));
+      await page.keyboard.press('Enter');
+      await page.keyboard.press('Space');
+      if (await picked() !== `${again}·${transfer}`) bad.push(`엔터·스페이스로 답이 골라짐 ${await picked()}`);
+      await page.keyboard.press('3');
+      await page.keyboard.press('4');
+      if (await picked() !== (back === 'again' ? `D·${transfer}` : `${again}·D`)) bad.push(`숫자 키 ${await picked()}`);
       // 다시 풀어 둘 다 맞히면 칭찬과 색종이가 나온다
       await page.click('[data-pick-poll="again"][data-pick-choice="A"]');
       await page.click('[data-pick-poll="transfer"][data-pick-choice="B"]');
