@@ -1432,10 +1432,10 @@ async function testKakaoKeepsLesson(browser) {
 async function testAnswerPlaces(browser) {
   // 이야기 3개, 깜짝 분수 6개(앱이 내는 차례대로), 주소로만 열 수 있는 끝쪽 분수
   const queries = ['', '?topic=2', '?topic=3', ...['2-5', '3-7', '4-9', '2-8', '3-10', '5-12', '2-3', '10-12', '11-12'].map(p => `?pair=${p}`)];
-  const lesson = async (query, options, wrongWay) => {
+  const lesson = async (query, options, wrongWay, boardMode) => {
     const context = await browser.newContext(options);
     const page = await context.newPage();
-    const [bad, asked] = [[], []];
+    const [bad, asked, picked] = [[], [], []];
     const say = (ok, text) => { if (!ok) bad.push(text); };
     const click = selector => page.click(selector);
     // 이 문제의 제목·막대·보기·거수 칸이 적은 분모 순서
@@ -1456,7 +1456,9 @@ async function testAnswerPlaces(browser) {
       const order = before.보기.split(',').map(Number);
       const rightLetter = order[0] < order[1] ? 'A' : 'B';
       asked.push(`${rightLetter}:${order}`);
-      await click(`[data-pick-poll="${poll}"][data-pick-choice="${wrongWay ? (rightLetter === 'A' ? 'B' : 'A') : rightLetter}"]`);
+      const pick = `[data-pick-poll="${poll}"][data-pick-choice="${wrongWay ? (rightLetter === 'A' ? 'B' : 'A') : rightLetter}"]`;
+      picked.push((await page.locator(pick).textContent()).replace(/\s/g, '').slice(2));
+      await click(pick);
       for (const [name, seen] of [...Object.entries(before), ...Object.entries(await orders(poll, title))]) {
         say(seen === String(order) || (name === '막대' && poll === 'again' && seen === ''), `${poll} ${name} ${seen}≠${order}`);
       }
@@ -1466,11 +1468,22 @@ async function testAnswerPlaces(browser) {
       return { rightLetter, right: Math.min(...order), box: poll === 'first' ? null : page.locator(title).locator('xpath=ancestor::section[1]') };
     };
     await page.goto(`${BASE}lesson.html${query}`, { waitUntil: 'domcontentloaded' });
+    if (boardMode) await click('#board-toggle');
     await answer('first', '#step h2');
+    // '처음 생각'으로 다시 보여 주는 글은 누른 버튼의 글과 같아야 한다
+    const recalls = async (...selectors) => {
+      for (const selector of selectors) {
+        const text = (await page.locator(selector).first().textContent()).replace(/\s/g, '');
+        say(text.includes(picked[0]), `처음 고른 답 "${picked[0]}"이 "${text}"로 나옴`);
+      }
+    };
+    await recalls('#poll-note');
     await click('button[data-step-index="1"]');
+    await recalls('#step p:has(.hypothesis-sub)');
     const mission = await page.locator('.exp-link').evaluateAll(links => links.map(e => e.dataset.gotoExp).join());
     say(mission.startsWith(wrongWay ? '1,3' : '2,5'), `맞춤 미션 ${mission}`);
     await click('button[data-step-index="2"]');
+    await recalls('.first-memory-tag');
     const results = [];
     for (const [poll, title] of [['again', '#again-title'], ['transfer', '#transfer-title']]) {
       const { rightLetter, right, box } = await answer(poll, title);
@@ -1483,6 +1496,8 @@ async function testAnswerPlaces(browser) {
     say(await page.locator('.journey-correct').count() === (wrongWay ? 0 : 2) && await page.locator('.journey-review').count() === (wrongWay ? 2 : 0), '4단계 표시');
     const labels = (await page.locator('.journey-label').allTextContents()).map(t => t.replace(/\s/g, '').match(/1\/(\d+)과1\/(\d+)/)?.slice(1).join());
     say(labels.join('|') === [asked[0], asked[1], asked[2]].map(a => a.split(':')[1]).join('|'), `4단계 문제 이름 ${labels}`);
+    const shown = (await page.locator('.journey-step > strong').allTextContents()).map(t => t.replace(/[\s✓]/g, ''));
+    say(String(shown) === String(picked), `4단계 고른 답 ${shown}≠${picked}`);
     const summary = (await page.locator('.comparison').first().textContent()).replace(/\s/g, '');
     say(summary.includes(`재선택정답(1/${results[0][1]})인원:8/20명→16/20명`) && summary.includes(`응용문제정답(1/${results[1][1]},${results[1][0]}번)인원:16/20명`), `학급 요약 "${summary}"`);
     await context.close();
@@ -1494,7 +1509,7 @@ async function testAnswerPlaces(browser) {
   const [bad, places] = [[], []];
   for (let i = 0; i < queries.length; i += 3) {
     await Promise.all(queries.slice(i, i + 3).map(async (query, j) => {
-      const [onBoard, onTablet] = await Promise.all([lesson(query, board, false), lesson(query, tablet, true)]);
+      const [onBoard, onTablet] = await Promise.all([lesson(query, board, false, true), lesson(query, tablet, true, false)]);
       bad.push(...onBoard.bad, ...onTablet.bad);
       if (String(onBoard.asked) !== String(onTablet.asked)) bad.push(`${query} 칠판 ${onBoard.asked} / 학생 ${onTablet.asked}`);
       places[i + j] = onBoard.asked[0][0] + onBoard.asked[2][0];
@@ -1509,7 +1524,7 @@ async function testAnswerPlaces(browser) {
 async function testAgainPicture(browser) {
   const cases = [
     ['', 'B', 390, 844, false], ['?topic=2&pair=11-12&scale=large', 'C', 390, 844, false], ['?topic=3', 'D', 820, 1180, false],
-    ['?topic=2&pair=10-12&scale=large', 'B', 1024, 768, false], ['', 'A', 1180, 820, false], ['?topic=2', 'B', 1280, 720, true], ['', 'B', 1920, 1080, true],
+    ['?topic=2&pair=10-12&scale=large', 'B', 1024, 768, false], ['', 'A', 1180, 820, false], ['?topic=2', 'A', 1280, 720, true], ['', 'B', 1920, 1080, true],
     ['', 'D', 1024, 768, true], ['?scale=large', 'B', 1112, 834, false],
   ];
   const wrong = (await Promise.all(cases.map(async ([query, choice, width, height, board]) => {
