@@ -1430,11 +1430,13 @@ async function testAgainPicture(browser) {
   const cases = [
     ['', 'B', 390, 844, false], ['?topic=2&pair=11-12&scale=large', 'C', 390, 844, false], ['?topic=3', 'D', 820, 1180, false],
     ['?topic=2&pair=10-12&scale=large', 'B', 1024, 768, false], ['', 'A', 1180, 820, false], ['?topic=2', 'B', 1280, 720, true], ['', 'B', 1920, 1080, true],
+    ['', 'D', 1024, 768, true], ['?scale=large', 'B', 1112, 834, false],
   ];
   const wrong = (await Promise.all(cases.map(async ([query, choice, width, height, board]) => {
     const page = await browser.newPage({ viewport: { width, height } });
     const bad = [];
     await page.goto(`${BASE}lesson.html${query}`, { waitUntil: 'domcontentloaded' });
+    await page.evaluate(() => document.fonts.ready);
     if (board) await page.click('#board-toggle');
     await page.click('button[data-step-index="2"]');
     const look = () => page.evaluate(() => {
@@ -1449,6 +1451,9 @@ async function testAgainPicture(browser) {
           const apart = text.left >= svg.right || text.top >= fill.bottom;
           return { pieces: f.querySelectorAll('.bar-gap').length + 1, left: Math.round(fill.left), whole: Math.round(svg.width), part: fill.width / svg.width, ok: apart && svg.right <= inside.right && text.right <= inside.right };
         }),
+        // 위에서부터 설명 글 → 막대 → 확신 버튼, 위아래 분수도 서로 떨어져 있어야 한다
+        rows: [box.querySelector('.answer'), ...box.querySelectorAll('.again-visual .fraction svg'), box.querySelector('.confidence-btns')].filter(Boolean).map(rect).every((r, i, all) => i === 0 || all[i - 1].bottom <= r.top + 1),
+        fracs: [...box.querySelectorAll('.again-visual .frac'), box.querySelector('.confidence-btns')].filter(Boolean).map(rect).every((r, i, all) => i === 0 || all[i - 1].bottom <= r.top + 0.5),
         conf: rect(box.querySelector('.confidence-btns')).bottom + scrollY,
         wide: document.documentElement.scrollWidth - innerWidth,
       };
@@ -1467,6 +1472,8 @@ async function testAgainPicture(browser) {
     }
     // 고른 버튼의 테두리가 굵어지는 만큼(1~2px)은 괜찮다
     if (after.buttons.some((top, i) => Math.abs(top - before.buttons[i]) > 2)) bad.push('보기 버튼이 움직임');
+    if (!after.rows) bad.push('설명 글·막대·확신 버튼 순서');
+    if (!after.fracs) bad.push('위아래 분수나 확신 버튼이 겹침');
     if (after.wide > 0) bad.push(`가로 넘침 ${after.wide}px`);
     if (board && after.conf > height) bad.push('확신 버튼이 화면 밖');
     await page.click('[data-pick-poll="transfer"][data-pick-choice="B"]');
@@ -1476,6 +1483,27 @@ async function testAgainPicture(browser) {
     return bad.length ? `${width}px ${query || '초코바'} ${choice}: ${bad.join(', ')} ${JSON.stringify(after.bars)}` : '';
   }))).filter(Boolean);
   log('3단계 1번: 답을 고르면 두 분수의 비교 막대가 나오고 보기 버튼은 제자리', wrong.length === 0, wrong.join(' / '));
+}
+
+/** 한 줄로 놓이는 좁은 창에서 숫자 키로 답을 바꿔도 고르던 버튼이 화면에서 밀려나지 않아야 한다. */
+async function testKeyboardStaysPut(browser) {
+  const moved = await Promise.all([[640, 720], [390, 844]].map(async ([width, height]) => {
+    const page = await browser.newPage({ viewport: { width, height } });
+    await page.goto(`${BASE}lesson.html`, { waitUntil: 'domcontentloaded' });
+    await page.evaluate(() => document.fonts.ready);
+    await page.click('button[data-step-index="2"]');
+    await page.click('[data-pick-poll="again"][data-pick-choice="B"]');
+    await page.click('[data-fold-title="games"]');
+    await page.locator('[data-pick-poll="transfer"][data-pick-choice="A"]').focus();
+    const tops = [];
+    for (const key of ['1', '2', '3', '4', '1', '2']) {
+      await page.keyboard.press(key);
+      tops.push(await page.evaluate(() => Math.round(document.activeElement.getBoundingClientRect().top)));
+    }
+    await page.close();
+    return { width, tops, ok: tops.every(top => Math.abs(top - tops[0]) <= 2) };
+  }));
+  log('키보드로 답을 바꿔도 고르던 버튼이 화면에서 밀리지 않음', moved.every(m => m.ok), JSON.stringify(moved));
 }
 
 /** 4단계는 3단계에서 틀린 문제를 칭찬으로 덮지 않고, 어느 문제인지 알려 주고 그 문제로 돌려보내야 한다. */
@@ -1644,6 +1672,7 @@ try {
   await testBackKeepsQrLesson(launchOptions);
   await testKakaoKeepsLesson(browser);
   await testAgainPicture(browser);
+  await testKeyboardStaysPut(browser);
   await testResultReview(browser);
   await testRememberedSettings(browser);
   await testLessonAiPanelFeatures(browser);

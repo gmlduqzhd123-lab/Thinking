@@ -1771,6 +1771,8 @@ span.stamp-item { color: var(--lesson-text-muted); }
     align-items: center;
     margin-block: 0;
   }
+  /* 막대가 낮은 폭에서도 위아래 분수가 서로 겹치지 않게 분수 높이만큼 자리를 준다 */
+  .again-visual figcaption .frac { margin-block: 0.06em; }
 }
 
 /* 큰 칠판의 2·3단계는 설명을 막대 오른쪽에 붙여, 위아래로 놓고도 한 화면에 들어오게 한다. */

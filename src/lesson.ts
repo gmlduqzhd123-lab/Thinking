@@ -1305,6 +1305,8 @@ function render(focus = false) {
 
   const [fA, fB] = activeDenominators().first;
   aiPanel?.sync(phase === 'think', fA, fB, selectedUnitId === 'M01' && !customPair ? '리본' : snackName());
+  // 분수를 위아래로 쌓아 높이를 정한 뒤에 초점을 옮긴다. 나중에 쌓으면 그만큼 화면이 밀린다.
+  stackFractions();
   if (focus) {
     app.querySelector<HTMLElement>('#step h2')?.focus();
     const announce = app.querySelector('#step-announce');
