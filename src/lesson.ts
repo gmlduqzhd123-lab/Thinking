@@ -1307,6 +1307,36 @@ function stackFractions() {
 // 화면이 어떤 길로 바뀌어도 그려지기 전에 한곳에서 처리한다
 new MutationObserver(stackFractions).observe(app, { childList: true, subtree: true, characterData: true });
 
+/** 단계 이동은 모두 이곳을 거친다. 없는 단계면 그대로 둔다. */
+function goToStep(idx: number) {
+  if (!order[idx]) return;
+  stopSpeech();
+  stopTalkCountdown();
+  phase = order[idx];
+  error = '';
+  render(true);
+}
+
+// ─── 기기의 '뒤로'로 이전 단계 가기 ───────────────────────────────
+// 브라우저 기록을 단계와 맞춰 쌓는다. 3단계라면 1→2→3이 쌓여 있어 '뒤로'가 늘 바로 앞 단계로 가고, 1단계에서만 앱을 나간다.
+// 기록에는 단계 번호만 남기고 답은 남기지 않는다. 주소도 바꾸지 않는다.
+const STEP_KEY = 'thinking-step';
+// 기록을 옮기는 중이거나 나가는 중. 2~4단계에서 새로고침했으면 다 열린 뒤에 1단계로 맞춘다.
+// 새로 열었을 때는 바로 쌓는다. 인터넷이 느리면 다 열리기 전에도 단계를 옮길 수 있다.
+let historyBusy = !!history.state;
+
+const historyStep = (): number => Number(history.state?.[STEP_KEY]) || 0;
+
+function syncHistory() {
+  if (historyBusy) return;
+  const [now, want] = [historyStep(), order.indexOf(phase)];
+  if (now > want) {
+    historyBusy = true; // 끝나면 popstate가 온다
+    history.go(want - now);
+  }
+  for (let i = now + 1; i <= want; i++) history.pushState({ [STEP_KEY]: i }, '');
+}
+
 function render(focus = false) {
   const focusSelector = focus ? '' : keyboardFocusSelector();
   if (phase !== 'check' && (visualModel === 'numberline' || visualModel === 'cup')) {
@@ -1333,6 +1363,7 @@ function render(focus = false) {
   } else if (focusSelector) {
     restoreKeyboardFocus(focusSelector);
   }
+  syncHistory();
 }
 
 function updateClassPollStatusesDOM() {
@@ -1429,18 +1460,12 @@ window.addEventListener('keydown', event => {
     }
     if (event.key === 'PageDown' && idx < order.length - 1) {
       event.preventDefault();
-      stopSpeech();
-      stopTalkCountdown();
-      phase = order[idx + 1];
-      render(true);
+      goToStep(idx + 1);
       return;
     }
     if (event.key === 'PageUp' && idx > 0) {
       event.preventDefault();
-      stopSpeech();
-      stopTalkCountdown();
-      phase = order[idx - 1];
-      render(true);
+      goToStep(idx - 1);
       return;
     }
     if (event.key === ' ' && (activeTag === 'BODY' || activeTag === 'MAIN' || activeTag === 'H2')) {
@@ -1458,16 +1483,10 @@ window.addEventListener('keydown', event => {
 
   if (event.key === 'ArrowRight' && idx < order.length - 1) {
     event.preventDefault();
-    stopSpeech();
-    stopTalkCountdown();
-    phase = order[idx + 1];
-    render(true);
+    goToStep(idx + 1);
   } else if (event.key === 'ArrowLeft' && idx > 0) {
     event.preventDefault();
-    stopSpeech();
-    stopTalkCountdown();
-    phase = order[idx - 1];
-    render(true);
+    goToStep(idx - 1);
   }
 });
 
@@ -1575,11 +1594,7 @@ app.addEventListener('click', async event => {
   // 보기가 아니라 문제 제목에 초점을 둔다. 이어서 엔터나 스페이스를 눌러도 답이 골라지지 않게 하려는 것이다.
   const reviewPoll = button.dataset.reviewPoll;
   if (reviewPoll) {
-    stopSpeech();
-    stopTalkCountdown();
-    phase = 'check';
-    error = '';
-    render(true);
+    goToStep(order.indexOf('check'));
     const title = app.querySelector<HTMLElement>(`#${reviewPoll}-title`);
     title?.closest('section')?.scrollIntoView({ block: 'start' });
     title?.focus({ preventScroll: true });
@@ -1588,14 +1603,7 @@ app.addEventListener('click', async event => {
 
   // 상단 4단계 탭 직접 클릭 이동
   if (button.dataset.stepIndex !== undefined) {
-    const idx = Number(button.dataset.stepIndex);
-    if (Number.isInteger(idx) && idx >= 0 && idx < order.length) {
-      stopSpeech();
-      stopTalkCountdown();
-      phase = order[idx];
-      error = '';
-      render(true);
-    }
+    goToStep(Number(button.dataset.stepIndex));
     return;
   }
 
@@ -1997,24 +2005,8 @@ app.addEventListener('click', async event => {
     pollData[p] = nextCounts;
     classPollOpen[p] = true;
     render();
-  } else if (action === 'next') {
-    const idx = order.indexOf(phase);
-    if (idx < order.length - 1) {
-      stopSpeech();
-      stopTalkCountdown();
-      phase = order[idx + 1];
-      error = '';
-      render(true);
-    }
-  } else if (action === 'back') {
-    const idx = order.indexOf(phase);
-    if (idx > 0) {
-      stopSpeech();
-      stopTalkCountdown();
-      phase = order[idx - 1];
-      error = '';
-      render(true);
-    }
+  } else if (action === 'next' || action === 'back') {
+    goToStep(order.indexOf(phase) + (action === 'next' ? 1 : -1));
   } else if (action === 'next-unit') {
     leaveStory(() => {
       selectedUnitId = button.dataset.nextUnitId || 'M02';
@@ -2046,8 +2038,27 @@ window.addEventListener('beforeunload', event => {
   event.preventDefault();
   event.returnValue = true; // 예전 브라우저용
 });
-window.addEventListener('pagehide', () => resetSession());
-window.addEventListener('pageshow', event => { if (event.persisted) resetSession(); });
+window.addEventListener('pagehide', () => {
+  historyBusy = true; // 나가는 중에는 기록을 옮기지 않는다
+  resetSession();
+});
+// 처음 열 때도 온다. 새로고침하면 화면은 1단계로 돌아가므로 기록도 1단계로 맞춘다.
+window.addEventListener('pageshow', event => {
+  historyBusy = false;
+  if (!event.persisted) return syncHistory();
+  resetSession();
+  window.scrollTo?.({ top: 0 });
+});
+window.addEventListener('popstate', () => {
+  if (historyBusy) {
+    historyBusy = false; // 앱이 스스로 옮긴 것. 그사이 단계가 또 바뀌었으면 다시 맞춘다
+    syncHistory();
+  } else if (order.indexOf(phase) !== historyStep()) {
+    document.querySelectorAll<HTMLDialogElement>('dialog[open]').forEach(dialog => dialog.close());
+    goToStep(historyStep());
+  }
+});
+history.scrollRestoration = 'manual'; // 단계마다 길이가 달라 브라우저가 기억한 위치는 맞지 않는다
 
 // ─── 초기 렌더 ───────────────────────────────────────────────────
 const remembered = loadSettings();

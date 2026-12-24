@@ -1446,10 +1446,16 @@ async function testBackKeepsQrLesson(options) {
       await page.evaluate(() => { for (const d of document.querySelectorAll('.teacher-tools, .class-poll-details')) d.open = true; });
       for (const tap of taps) await page.click(tap);
       const left = await seen();
+      if (taps.length < 2) { // 3단계를 내려 보다 떠나도 1단계 맨 위로 돌아온다
+        await page.click('[data-step-index="2"]');
+        await page.evaluate(() => scrollTo(0, 9999));
+      }
       await page.goto(`${BASE}manifest.webmanifest`);
       await page.evaluate(() => { setTimeout(() => history.back(), 0); });
-      const cameBack = await page.waitForFunction(() => window.cameBack === true, null, { timeout: 5000 }).then(() => true, () => false);
+      // 브라우저 기록도 1단계로 돌아와야, 다음 '뒤로'가 없는 단계를 거치지 않는다
+      const cameBack = await page.waitForFunction(() => window.cameBack === true && !history.state, null, { timeout: 5000 }).then(() => true, () => false);
       const back = await seen();
+      if (await page.evaluate(() => scrollY) > 0) back.answers = '맨 위가 아님';
       await page.close();
       const changed = taps.length === 2 ? left.asking === 1 : taps.length === 1 ? left.story !== opened.story : left.answers === 1;
       return right(opened) && changed && cameBack && right(back) ? '' : `${[query, ...taps].join(' ')}: 뒤로=${cameBack} ${JSON.stringify([opened, left, back])}`;
@@ -1458,6 +1464,103 @@ async function testBackKeepsQrLesson(options) {
   } finally {
     await browser.close();
   }
+}
+
+/** 기기의 '뒤로'(안드로이드 단추, 화면 밀기, 브라우저 화살표)는 바로 앞 단계로 가고, 1단계에서만 앱을 나간다. */
+async function testDeviceBack(browser) {
+  const tab = i => `button[data-step-index="${i}"]`;
+  const [next, prev] = ['button[data-action="next"]', 'button[data-action="back"]'];
+  // [이름, 순서대로 할 일, 그때마다 있어야 할 단계]. 숫자가 0이면 앱 밖이다.
+  const cases = [
+    ['차례로 간 뒤', [next, next, next, '뒤로', '뒤로', '뒤로', '뒤로'], '2343210'],
+    ['한 번에 4단계로 간 뒤', [tab(3), '뒤로', '뒤로', '뒤로', '뒤로'], '43210'],
+    ['이전 단계 버튼과 섞어서', [next, next, prev, next, prev, '뒤로', '뒤로'], '2323210'],
+    ['앞으로 가기', [tab(2), '뒤로', '앞으로', '뒤로', '뒤로', '앞으로', '뒤로', '뒤로'], '32321210'],
+    ['키보드', ['PageDown', 'Alt+ArrowRight', 'PageUp', 'PageDown', '뒤로', '뒤로', '뒤로'], '2323210'],
+    ['다시 하기', [tab(3), 'button[data-action="restart"]', next, '뒤로', '뒤로'], '41210'],
+    ['다음 이야기', [tab(3), 'button[data-action="next-unit"]', '뒤로'], '410'],
+    ['새로고침', [tab(2), '새로고침', next, '뒤로', '뒤로'], '31210'],
+    ['새로고침하고 바로', [tab(2), '새로고침', '뒤로'], '310'],
+    ['기록을 옮기는 사이에 또 누르기', [[tab(3), tab(0), tab(2)], '뒤로', '뒤로', '뒤로'], '3210'],
+  ];
+  const wrong = (await Promise.all(cases.map(async ([name, acts, want], i) => {
+    const page = await browser.newPage({ viewport: i % 2 ? { width: 390, height: 844 } : { width: 1280, height: 800 } });
+    const errors = [];
+    page.on('pageerror', e => errors.push(e.message));
+    page.on('dialog', d => void d.accept());
+    await page.goto(`${BASE}manifest.webmanifest`);
+    await page.goto(`${BASE}lesson.html?topic=2`, { waitUntil: 'load' });
+    const step = () => page.evaluate(() => {
+      const on = document.querySelector('[data-step-index][aria-current="step"]');
+      return on ? Number(on.dataset.stepIndex) + 1 : 0;
+    }).catch(() => -1);
+    let got = '';
+    for (const [n, act] of acts.entries()) {
+      if (act === '뒤로') await page.goBack();
+      else if (act === '앞으로') await page.goForward();
+      else if (act === '새로고침') await page.reload({ waitUntil: 'load' });
+      else if (Array.isArray(act)) await page.evaluate(all => { for (const s of all) document.querySelector(s).click(); }, act);
+      else if (/^(Page|Alt)/.test(act)) await page.keyboard.press(act);
+      else await page.locator(act).first().evaluate(e => e.click());
+      for (let t = 0; t < 40 && await step() !== Number(want[n]); t++) await page.waitForTimeout(25);
+      await page.waitForTimeout(60); // 기록을 옮기는 일은 화면이 바뀐 바로 뒤에 끝난다
+      got += await step();
+    }
+    await page.close();
+    return got === want && errors.length === 0 ? '' : `${name}: ${got} (바른 순서 ${want}) ${errors.join()}`;
+  }))).filter(Boolean);
+  log("기기의 '뒤로'는 앞 단계로 가고 1단계에서만 앱을 나감", wrong.length === 0, wrong.join(' / '));
+
+  // 뒤로 가도 고른 답과 거수 기록은 그대로이고, 열어 둔 창은 닫힌다. 기록에는 단계 번호만, 주소는 그대로.
+  const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  await page.goto(`${BASE}lesson.html?topic=2`, { waitUntil: 'load' });
+  await page.click('[data-pick-poll="first"][data-pick-choice="A"]');
+  await page.evaluate(() => { for (const d of document.querySelectorAll('.teacher-tools, .class-poll-details')) d.open = true; });
+  await page.click('[data-vote-poll="first"][data-vote-choice="B"][data-vote-delta="1"]');
+  await page.click(tab(2));
+  await page.click('[data-pick-poll="again"][data-pick-choice="C"]');
+  await page.click(tab(3));
+  await page.click('button[data-action="restart"]');
+  const asked = await page.locator('#ys-ask-dialog[open]').count();
+  const kept = [asked === 1 || '묻는 창이 뜨지 않음'];
+  const look = () => page.evaluate(() => !document.querySelector('#step') ? { 앱: '밖' } : ({
+    on: [...document.querySelectorAll('[data-pick-poll][aria-pressed="true"]')].map(e => e.dataset.pickPoll + e.dataset.pickChoice).join(),
+    asking: document.querySelectorAll('dialog[open]').length,
+    focus: document.activeElement.tagName,
+    note: JSON.stringify(history.state),
+    query: location.search + location.hash,
+    count: document.querySelector('input[data-count-poll="first"][data-count="B"]')?.value ?? '',
+    saved: [...Object.keys(localStorage), ...Object.keys(sessionStorage)].filter(k => !k.startsWith('thinking-')).join(),
+  }));
+  await page.goBack();
+  const third = await look();
+  kept.push((third.on === 'againC' && third.asking === 0 && third.focus === 'H2' && third.note === '{"thinking-step":2}' && third.query === '?topic=2') || `3단계 ${JSON.stringify(third)}`);
+  await page.goBack();
+  await page.goBack();
+  const first = await look();
+  kept.push((first.on === 'firstA' && first.count === '1' && first.note === 'null' && first.query === '?topic=2' && first.saved === '') || `1단계 ${JSON.stringify(first)}`);
+  await page.close();
+  const lost = kept.filter(k => k !== true);
+  log("기기의 '뒤로'로 가도 고른 답과 거수 기록이 그대로이고 묻는 창은 닫힘", lost.length === 0, lost.join(' / '));
+
+  // 인터넷이 느려 글꼴이 아직 안 왔을 때: 화면은 이미 쓸 수 있으므로 '뒤로'도 앞 단계로 가야 한다
+  const slow = await browser.newPage();
+  let release = () => {};
+  const held = new Promise(resolve => { release = resolve; });
+  await slow.route('**/*.woff2', async route => { await held; await route.continue().catch(() => {}); });
+  await slow.goto(`${BASE}lesson.html`, { waitUntil: 'commit' });
+  await slow.click(tab(2));
+  const now = () => slow.evaluate(() => [document.readyState, document.querySelector('[data-step-index][aria-current="step"]')?.dataset.stepIndex, history.state?.['thinking-step']].join());
+  const early = [await now()];
+  await slow.evaluate(() => { if (history.state) history.back(); });
+  await slow.waitForTimeout(150);
+  early.push(await now());
+  release();
+  await slow.waitForLoadState('load');
+  await slow.waitForTimeout(100);
+  early.push(await now());
+  await slow.close();
+  log("화면이 다 열리기 전에도 기기의 '뒤로'가 앞 단계로 감", early.join(' ') === 'interactive,2,2 interactive,1,1 complete,1,1', early.join(' '));
 }
 
 /** 카카오톡 안에서 '브라우저로 열기'를 눌러도 지금 보는 문제가 열려야 한다. 주소에는 이야기·분수·큰글씨만 담는다. */
@@ -1844,6 +1947,7 @@ try {
   await testDoubleTap(browser);
   await testAnswerLook(browser);
   await testBackKeepsQrLesson(launchOptions);
+  await testDeviceBack(browser);
   await testKakaoKeepsLesson(browser);
   await testAnswerPlaces(browser);
   await testAgainPicture(browser);
