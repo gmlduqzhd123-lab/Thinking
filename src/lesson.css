@@ -1761,6 +1761,20 @@ span.stamp-item { color: var(--lesson-text-muted); }
   .story-dilemma-card .tts-status { order: 2; }
 }
 
+/* 넓은 화면의 3단계 1번 그림은 설명을 막대 오른쪽에 붙여, 확신 버튼이 아래로 밀리지 않게 한다. */
+@media (min-width: 1000px) {
+  .again-visual { row-gap: 0; }
+  .bar-pair.again-visual .fraction:not(.fraction-circle) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 10.5rem;
+    column-gap: 0.8rem;
+    align-items: center;
+    margin-block: 0;
+  }
+  /* 막대가 낮은 폭에서도 위아래 분수가 서로 겹치지 않게 분수 높이만큼 자리를 준다 */
+  .again-visual figcaption .frac { margin-block: 0.06em; }
+}
+
 /* 큰 칠판의 2·3단계는 설명을 막대 오른쪽에 붙여, 위아래로 놓고도 한 화면에 들어오게 한다. */
 @media screen and (min-width: 1600px) {
   :root[data-board] :is(.experiment-box, .check-subcard) .bar-pair { row-gap: 0; }
