@@ -352,11 +352,11 @@ function snackName(): string {
   return '색테이프';
 }
 
-function bar(denominator: number, undividedPreview = false, previewLocked = false): string {
+function bar(denominator: number, undividedPreview = false, previewLocked = false, model = visualModel): string {
   return barFractionSvg(denominator, undividedPreview, {
     snackName: snackName(),
     patternMode,
-    visualModel,
+    visualModel: model,
     previewLocked,
   });
 }
@@ -373,6 +373,11 @@ function renderTransferVisual(dA: number, dB: number): string {
       <button type="button" data-action="toggle-cup" class="secondary-btn visual-btn" aria-pressed="${visualModel === 'cup'}">주스 컵</button>
     </div>
     <div class="bar-pair">${bar(dA)}${bar(dB)}</div>`;
+}
+
+/** 처음 문제 그림. 답을 고른 뒤에 보여 준다. 2번에서 모양을 바꿔도 위쪽 높이가 달라지지 않게 늘 막대로 그린다. */
+function renderAgainVisual(dA: number, dB: number): string {
+  return myChoices.again ? `<div class="bar-pair again-visual">${bar(dA, false, false, 'bar')}${bar(dB, false, false, 'bar')}</div>` : '';
 }
 
 // ─── 선택지 및 피드백 렌더링 (#4 항상 A만 정답인 구조 개선 포함) ────
@@ -985,6 +990,7 @@ function renderCheckPhase(): string {
         <p class="first-memory-tag">1단계 처음 생각: <strong>${choiceLabel(myChoices.first, firstA, firstB, 'first')}</strong></p>
         ${renderChoiceButtons('again', firstA, firstB)}
         ${renderInstantFeedback('again', firstA, firstB)}
+        ${renderAgainVisual(firstA, firstB)}
         ${renderConfidencePicker('again')}
       </section>
       <section class="check-subcard" aria-label="한 걸음 더 새로운 응용 문제">

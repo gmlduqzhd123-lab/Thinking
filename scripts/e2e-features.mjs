@@ -1425,6 +1425,59 @@ async function testKakaoKeepsLesson(browser) {
   log('카카오톡에서 브라우저로 열어도 지금 보는 문제가 열리고, 답과 다른 주소 정보는 넘기지 않음', wrong.length === 0, wrong.join(' / '));
 }
 
+/** 3단계 1번도 답을 고르면 비교 막대를 보여 준다. 보기 버튼은 제자리에 있고, 2번에서 모양을 바꿔도 그대로여야 한다. */
+async function testAgainPicture(browser) {
+  const cases = [
+    ['', 'B', 390, 844, false], ['?topic=2&pair=11-12&scale=large', 'C', 390, 844, false], ['?topic=3', 'D', 820, 1180, false],
+    ['?topic=2&pair=10-12&scale=large', 'B', 1024, 768, false], ['', 'A', 1180, 820, false], ['?topic=2', 'B', 1280, 720, true], ['', 'B', 1920, 1080, true],
+  ];
+  const wrong = (await Promise.all(cases.map(async ([query, choice, width, height, board]) => {
+    const page = await browser.newPage({ viewport: { width, height } });
+    const bad = [];
+    await page.goto(`${BASE}lesson.html${query}`, { waitUntil: 'domcontentloaded' });
+    if (board) await page.click('#board-toggle');
+    await page.click('button[data-step-index="2"]');
+    const look = () => page.evaluate(() => {
+      const box = document.querySelector('#again-title').closest('section');
+      const rect = e => e.getBoundingClientRect();
+      const inside = rect(box);
+      return {
+        asked: document.querySelector('#again-title').textContent.match(/\d+/g).slice(-4).join(),
+        buttons: [...box.querySelectorAll('.solo-choice-btn')].map(e => rect(e).top + scrollY),
+        bars: [...box.querySelectorAll('.fraction')].map(f => {
+          const [svg, fill, text] = [f.querySelector('svg'), f.querySelector('.bar-fill'), f.querySelector('figcaption')].map(e => e && rect(e));
+          const apart = text.left >= svg.right || text.top >= fill.bottom;
+          return { pieces: f.querySelectorAll('.bar-gap').length + 1, left: Math.round(fill.left), whole: Math.round(svg.width), part: fill.width / svg.width, ok: apart && svg.right <= inside.right && text.right <= inside.right };
+        }),
+        conf: rect(box.querySelector('.confidence-btns')).bottom + scrollY,
+        wide: document.documentElement.scrollWidth - innerWidth,
+      };
+    });
+    const before = await look();
+    if (before.bars.length) bad.push('고르기 전에 그림이 보임');
+    await page.click(`[data-pick-poll="again"][data-pick-choice="${choice}"]`);
+    const after = await look();
+    const [a, b] = after.bars;
+    if (after.bars.length !== 2) bad.push(`막대 ${after.bars.length}개`);
+    else {
+      if (`1,${a.pieces},1,${b.pieces}` !== after.asked) bad.push('문제와 다른 분수');
+      if (a.left !== b.left || a.whole !== b.whole) bad.push('막대의 왼쪽 끝이나 전체 길이가 다름');
+      if (Math.abs(a.part * a.pieces - 1) > 0.02 || Math.abs(b.part * b.pieces - 1) > 0.02) bad.push('조각 길이');
+      if (!a.ok || !b.ok) bad.push('설명이 막대와 겹치거나 칸 밖으로 나감');
+    }
+    // 고른 버튼의 테두리가 굵어지는 만큼(1~2px)은 괜찮다
+    if (after.buttons.some((top, i) => Math.abs(top - before.buttons[i]) > 2)) bad.push('보기 버튼이 움직임');
+    if (after.wide > 0) bad.push(`가로 넘침 ${after.wide}px`);
+    if (board && after.conf > height) bad.push('확신 버튼이 화면 밖');
+    await page.click('[data-pick-poll="transfer"][data-pick-choice="B"]');
+    await page.click('button[data-action="toggle-cup"]');
+    if (JSON.stringify((await look()).bars) !== JSON.stringify(after.bars)) bad.push('2번 모양을 바꾸면 1번 그림이 달라짐');
+    await page.close();
+    return bad.length ? `${width}px ${query || '초코바'} ${choice}: ${bad.join(', ')} ${JSON.stringify(after.bars)}` : '';
+  }))).filter(Boolean);
+  log('3단계 1번: 답을 고르면 두 분수의 비교 막대가 나오고 보기 버튼은 제자리', wrong.length === 0, wrong.join(' / '));
+}
+
 /** 4단계는 3단계에서 틀린 문제를 칭찬으로 덮지 않고, 어느 문제인지 알려 주고 그 문제로 돌려보내야 한다. */
 async function testResultReview(browser) {
   // [처음 문제, 응용 문제, 안내 글, 색종이, 점선으로 두른 칸, 돌아갈 문제, 스탬프]
@@ -1590,6 +1643,7 @@ try {
   await testAnswerLook(browser);
   await testBackKeepsQrLesson(launchOptions);
   await testKakaoKeepsLesson(browser);
+  await testAgainPicture(browser);
   await testResultReview(browser);
   await testRememberedSettings(browser);
   await testLessonAiPanelFeatures(browser);
