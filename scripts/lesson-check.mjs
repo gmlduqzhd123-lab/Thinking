@@ -41,7 +41,8 @@ try {
   assert.equal(await page.locator('.overlap-comparison').isVisible(), true);
   assert.match(await page.locator('.overlap-comparison').innerText(), /발견 1/);
 
-  for (let i = 0; i < 7; i++) await page.getByRole('button', { name: '한 명 늘리기' }).click();
+  // 처음에는 위쪽 막대와 같은 3명에서 시작한다
+  for (let i = 3; i < 12; i++) await page.getByRole('button', { name: '한 명 늘리기' }).click();
   assert.equal(await page.getByRole('button', { name: '한 명 늘리기' }).isDisabled(), true);
   assert.match(await page.locator('#explore-denom-output').innerText(), /12명이 나눔/);
   assert.equal(await page.locator('.fraction').last().locator('svg').getAttribute('aria-label').then(s => s.includes('12분의 1')), true);

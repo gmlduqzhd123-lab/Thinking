@@ -818,6 +818,7 @@ async function testExploreControls(browser) {
     if (mode === 'board') await page.click('#board-toggle');
     await page.click('button[data-unit-id="M03"]');
     await page.click('button[data-step-index="1"]');
+    await page.click('[data-quick-denom="8"]'); // 비교 결과는 인원을 바꾼 뒤에 나온다
     const bad = await page.evaluate(isPhone => {
       const box = document.querySelector('[aria-label^="실험 2"]');
       const rect = s => box.querySelector(s).getBoundingClientRect();
@@ -847,6 +848,81 @@ async function testExploreControls(browser) {
     return bad.map(b => `${width}px ${b}`);
   }))).flat();
   log('2단계 실험 2: 인원 버튼과 −/＋만 막대 바로 위에 있고 비교 결과까지 한 화면에 보임', problems.length === 0, problems.join(', '));
+}
+
+/** 2단계를 열었을 때 실험하기 전에는 답도 규칙도 보이지 않고, 인원을 바꾸면 그때 비교 결과가 나와야 한다. */
+async function testExploreHidesAnswer(browser) {
+  const cases = [['', 'A'], ['?topic=2', 'B'], ['?topic=3&scale=large', ''], ['?pair=5-12', 'C'], ['?pair=2-5', 'D'], ['?pair=11-12', 'A']];
+  const wrong = (await Promise.all(cases.map(async ([query, choice], i) => {
+    const page = await browser.newPage({ viewport: i % 2 ? { width: 390, height: 844 } : { width: 1280, height: 800 } });
+    const bad = [];
+    const say = (ok, text) => { if (!ok) bad.push(text); };
+    await page.goto(`${BASE}lesson.html${query}`, { waitUntil: 'domcontentloaded' });
+    const [small, big] = (await page.locator('[data-pick-poll="first"]').allTextContents()).slice(0, 2).map(t => Number(t.replace(/\s/g, '').match(/1\/(\d+)/)[1])).sort((x, y) => x - y);
+    const look = () => page.evaluate(() => {
+      const box = document.querySelector('[aria-label^="실험 2"]');
+      const bare = e => e.textContent.replace(/\s/g, '');
+      return {
+        step: document.querySelector('#step').innerText.replace(/\s/g, ''),
+        badge: bare(box.querySelector('#explore-cmp-badge')),
+        people: bare(box.querySelector('#explore-denom-output')),
+        on: [...box.querySelectorAll('[data-quick-denom][aria-pressed="true"]')].map(e => e.dataset.quickDenom).join(),
+        found: bare(box.querySelector('#explore-discovery-2')),
+        bars: [...box.querySelectorAll('.bar-pair .fraction')].map(f => f.querySelectorAll('.bar-gap').length + 1).join(),
+        widths: [...box.querySelectorAll('.bar-pair .bar-fill')].map(e => Math.round(e.getBoundingClientRect().width)),
+        done: document.querySelector('[data-explore-tab="core"]').textContent.includes('✓'),
+      };
+    });
+    const hidden = (now, when) => {
+      say(now.bars === `${small},${small}` && now.widths[0] === now.widths[1], `${when} 막대 ${now.bars}`);
+      say(!/[<>=]|더큽니다|작아지|작아집|더길|더깁/.test(now.step), `${when} 답이 보임 "${now.step.match(/.{0,14}([<>=]|더큽니다|작아지|작아집|더길|더깁).{0,14}/)?.[0]}"`);
+      say(now.badge === `${small}명보다많은사람이나누면한조각이커질까요,작아질까요?` && now.people === `${small}명이나눔(1/${small})`, `${when} 글 ${now.badge} ${now.people}`);
+      say(now.on === ([2, 3, 5, 8, 12].includes(small) ? String(small) : '') && now.found === '' && !now.done, `${when} 버튼 ${now.on} 발견 "${now.found}" 완료 ${now.done}`);
+    };
+    const step = index => page.click(`button[data-step-index="${index}"]`);
+    if (choice) await page.click(`[data-pick-poll="first"][data-pick-choice="${choice}"]`);
+    await step(1);
+    hidden(await look(), '처음');
+    // 이미 켜져 있는 인원을 눌러도 바뀐 것이 없으니 답이 나오지 않는다
+    if ([2, 3, 5, 8, 12].includes(small)) {
+      await page.click(`[data-quick-denom="${small}"]`);
+      hidden(await look(), '같은 인원');
+    }
+    if (bad.length) {
+      await page.close();
+      return bad.map(b => `${query || '첫 이야기'} ${b}`);
+    }
+    // 실험 3은 큰 분모 조각으로 시작한다
+    const pieces = async when => {
+      await page.click('[data-explore-tab="concept"]');
+      say((await page.locator('[data-action="fill-piece-add"]').textContent()).replace(/\s/g, '') === `1/${big}추가`, `${when} 실험 3의 조각`);
+      await page.click('[data-explore-tab="core"]');
+    };
+    await pieces('처음');
+    for (let d = small; d < big; d++) {
+      await page.click('[data-action="more"]');
+      const now = await look();
+      say(now.badge.startsWith(`크기비교:1/${small}>1/${d + 1}(`) && now.bars === `${small},${d + 1}` && now.widths[0] > now.widths[1] && now.found.includes('발견2') && now.done, `${d + 1}명 ${now.badge} ${now.bars}`);
+    }
+    // 다른 단계에 다녀와도 바꾼 인원이 그대로이고, 되돌리면 같다고 나온다
+    await step(2);
+    await step(1);
+    say((await look()).bars === `${small},${big}`, '다녀온 뒤 막대');
+    for (let d = big; d > small; d--) await page.click('[data-action="less"]');
+    say((await look()).badge.startsWith(`크기비교:1/${small}=1/${small}(`), '되돌린 뒤 비교');
+    if (small > 2) {
+      await page.click('[data-action="less"]');
+      say((await look()).badge.startsWith(`크기비교:1/${small}<1/${small - 1}(`), '줄인 뒤 비교');
+    }
+    await step(3);
+    await page.click('[data-action="restart"]');
+    await step(1);
+    hidden(await look(), '다시 하기 뒤');
+    await pieces('다시 하기 뒤');
+    await page.close();
+    return bad.map(b => `${query || '첫 이야기'} ${b}`);
+  }))).flat();
+  log('2단계: 실험하기 전에는 답과 규칙이 보이지 않고, 인원을 바꾸면 비교 결과가 나옴', wrong.length === 0, wrong.slice(0, 5).join(' / '));
 }
 
 // 4단계는 성장 카드·규칙·스탬프 한 줄만 펼쳐 두고, 편지와 다음 차시는 접어 두어야 한다
@@ -1756,6 +1832,7 @@ try {
   await testThinkOrder(browser);
   await testBarsStacked(browser);
   await testExploreControls(browser);
+  await testExploreHidesAnswer(browser);
   await testResultFold(browser);
   await testStackedFractions(browser);
   await testPlainWords(browser);
