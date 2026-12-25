@@ -19,13 +19,13 @@ await copyFile(join(dist, 'lesson.html'), join(target, 'lesson.html'));
 await copyFile(join(dist, 'lesson.html'), join(target, 'index.html'));
 for (const asset of assets) await copyFile(join(dist, 'assets', asset), join(target, 'assets', asset));
 // 엽쌤 앱 공통 파일(앱 설치·QR·공유 그림·아이콘). 모델·WASM은 여기 없다.
-const PUBLIC_FILES = ['manifest.webmanifest', 'qr.svg', 'og-image.jpg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png', 'icons/favicon-32.png'];
+const PUBLIC_FILES = ['manifest.webmanifest', 'qr.svg', 'og-image.jpg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png', 'icons/favicon-64.png'];
 await mkdir(join(target, 'icons'), { recursive: true });
 for (const file of PUBLIC_FILES) await copyFile(join(dist, file), join(target, file));
 const staged = await readdir(join(target, 'assets'));
 if (staged.length !== 5) throw new Error('Staged asset count mismatch');
 // 오프라인용 sw.js: 방금 게시 폴더에 담은 수업 화면 파일만 저장 목록에 넣고, 내용이 바뀌면 버전도 바뀐다.
-const offlineFiles = ['', 'index.html', 'lesson.html', 'manifest.webmanifest', 'icons/favicon-32.png', ...staged.map(name => `assets/${name}`)];
+const offlineFiles = ['', 'index.html', 'lesson.html', 'manifest.webmanifest', 'icons/favicon-64.png', ...staged.map(name => `assets/${name}`)];
 const template = await readFile(resolve(import.meta.dirname, '../src/service-worker.js'), 'utf8');
 const hash = createHash('sha256').update(template);
 for (const file of offlineFiles) hash.update(file).update(await readFile(join(target, file || 'index.html')));
