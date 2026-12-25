@@ -498,9 +498,17 @@ async function testAnswerFairnessAndAccess(browser) {
   await page.click('button[data-step-index="3"]');
   await page.click('button[data-rule-choice="smaller"]');
   await page.click('[data-fold-title="more"]');
-  await page.click('button[data-letter-choice="correct"]');
   await page.click('button[data-bridge-pick="right"]');
-  const pages = { full: await printedPages(page) };
+  // 틀린 설명을 고르면 쓰는 줄과 친구의 답장이 함께 나와 종이가 가장 길다. 맞는 문장을 대신 인쇄하지 않는다.
+  await page.click('button[data-letter-choice="wrong"]');
+  const pages = { wrongLetter: await printedPages(page) };
+  const linesOnScreen = await page.locator('.letter-print-line').isVisible();
+  await page.emulateMedia({ media: 'print' });
+  const wrongLetterLines = await handwritingLines(page.locator('.friend-letter-card'), 'h3');
+  await page.emulateMedia({ media: null });
+  log('편지: 틀린 설명을 골라도 쓰는 줄이 인쇄되고 화면에는 나오지 않음', !linesOnScreen && wrongLetterLines.ok && wrongLetterLines.lines.length === 3, JSON.stringify(wrongLetterLines));
+  await page.click('button[data-letter-choice="correct"]');
+  pages.full = await printedPages(page);
   await page.click('#scale-toggle');
   pages.large = await printedPages(page);
   await page.click('#theme-toggle');
