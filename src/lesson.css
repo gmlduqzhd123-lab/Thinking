@@ -486,9 +486,12 @@ p .frac { font-size: 0.92em; }
 /* 글이 두 줄로 꺾이는 실험 버튼은 분수가 윗줄·아랫줄에 닿지 않게 한다 */
 .experiment-box .secondary-btn:has(.frac) { line-height: 1.75; }
 :is(.bar-note, .bridge-mission-card .answer):has(.frac) { line-height: 1.95; }
+/* 첫 깃발을 꽂아 분수가 들어와도 줄 높이가 그대로라 아래가 밀리지 않는다. */
+.flag-line-figure figcaption { line-height: 1.58; }
 .journey-step .frac { margin-block: -0.24em; }
 @media (max-width: 899px) {
   :is(h2, h3, figcaption, p) .frac { margin-block: 0; }
+  .flag-line-figure figcaption { line-height: 2.2; }
 }
 
 /* ─── 실험 1: 조각 포개어 겹쳐 비교하기 ──────────────────────── */

@@ -119,7 +119,7 @@ let gamesOpen = false;
 let moreOpen = false;
 let teacherToolsOpen = false;
 let fairCutAligned = false;
-let pinnedFlags: number[] = [2, 4];
+let pinnedFlags: number[] = [];
 let exploreDenominator = 5;
 let exploreMoved = false;
 let filledPieces = 1;
@@ -327,7 +327,7 @@ function resetSession(keepUnit = false, keepStamps = false, keepCustomPair = fal
   gamesOpen = false;
   moreOpen = false;
   fairCutAligned = false;
-  pinnedFlags = [2, 4];
+  pinnedFlags = [];
   exploreDenominator = activeDenominators().first[1];
   exploreMoved = false;
   filledPieces = 1;
@@ -943,9 +943,9 @@ function renderExplorePhase(): string {
     </div>` : ''}
     ${showLife ? `<section class="experiment-box flag-line-box" aria-label="실험 5 수직선 위에 단위분수 깃발 꽂기">
       <h3>실험 5 · 0~1 수직선 단위분수 깃발 꽂기</h3>
-      <div class="flag-controls" role="group" aria-label="수직선 깃발 선택">${flagBtns}<button type="button" data-action="flag-all" class="secondary-btn">모두 꽂기</button><button type="button" data-action="flag-reset" class="secondary-btn">기본 깃발</button></div>
+      <div class="flag-controls" role="group" aria-label="수직선 깃발 선택">${flagBtns}<button type="button" data-action="flag-all" class="secondary-btn">모두 꽂기</button><button type="button" data-action="flag-reset" class="secondary-btn">모두 빼기</button></div>
       ${renderFlagNumberLine()}
-      <p id="flag-line-status" class="answer" role="status">${pinnedFlags.length >= 4 ? '<strong>한눈에 발견!</strong> 분모가 <strong>2 → 3 → 4 → 6 → 12</strong>로 커질수록 깃발이 <strong>0 쪽으로 가까워집니다!</strong>' : '깃발을 더 눌러 분모가 커질수록 0과 1 중 어디에 가까워지는지 비교해 보세요!'}</p>
+      <p id="flag-line-status" class="answer" role="status">${pinnedFlags.length >= 4 ? '<strong>한눈에 발견!</strong> 분모가 <strong>2 → 3 → 4 → 6 → 12</strong>로 커질수록 깃발이 <strong>0 쪽으로 가까워집니다!</strong>' : pinnedFlags.length ? '깃발을 더 눌러 분모가 커질수록 0과 1 중 어디에 가까워지는지 비교해 보세요!' : '0과 1 사이 어디에 꽂을지 먼저 생각해 보고, 분수를 눌러 보세요!'}</p>
     </section>
     <div class="exp-grid-2col">
       <section class="experiment-box trap-box" data-exp="6" aria-label="깜짝 실험 원래 전체 크기가 다를 때">
@@ -1886,7 +1886,7 @@ app.addEventListener('click', async event => {
     playSound('fanfare');
     render();
   } else if (action === 'flag-reset') {
-    pinnedFlags = [2, 4];
+    pinnedFlags = [];
     playSound('click');
     render();
   } else if (action === 'talk-bell') {

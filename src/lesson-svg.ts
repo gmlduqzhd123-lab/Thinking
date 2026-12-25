@@ -131,7 +131,7 @@ export function renderFlagNumberLineSvg(pinnedFlags: number[], flagDenoms: reado
   ).join('');
   const ends = [0, 1].map(v => `<line x1="${linePercent(v)}" y1="${lineY - 0.8}em" x2="${linePercent(v)}" y2="${lineY + 0.8}em" ${LINE_STROKE} stroke-width="3"/>`).join('');
 
-  return `<figure class="flag-line-figure"><svg class="touchable-svg" role="img" aria-label="0부터 1까지 수직선 위에 ${sorted.map(d => `1/${d}`).join(', ')} 깃발을 꽂아 위치를 비교한 모형"><line x1="${LINE_START}%" y1="${lineY}em" x2="${linePercent(1)}" y2="${lineY}em" ${LINE_STROKE} stroke-width="3.5"/>${ends}${flagsSvg}${tickHits}<text x="${LINE_START}%" y="${(lineY + 1.9).toFixed(1)}em">0</text><text x="${linePercent(1)}" dx="0.3em" y="${(lineY + 1.9).toFixed(1)}em" class="line-whole">전체 1</text></svg><figcaption>꽂힌 깃발(${sorted.length}개): <strong>${sorted.length > 0 ? sorted.map(d => `1/${d}`).join(' > ') : '없음'}</strong></figcaption></figure>`;
+  return `<figure class="flag-line-figure"><svg class="touchable-svg" role="img" aria-label="${sorted.length ? `0부터 1까지 수직선 위에 ${sorted.map(d => `1/${d}`).join(', ')} 깃발을 꽂아 위치를 비교한 모형` : '아직 깃발을 꽂지 않은 0부터 1까지의 수직선'}"><line x1="${LINE_START}%" y1="${lineY}em" x2="${linePercent(1)}" y2="${lineY}em" ${LINE_STROKE} stroke-width="3.5"/>${ends}${flagsSvg}${tickHits}<text x="${LINE_START}%" y="${(lineY + 1.9).toFixed(1)}em">0</text><text x="${linePercent(1)}" dx="0.3em" y="${(lineY + 1.9).toFixed(1)}em" class="line-whole">전체 1</text></svg><figcaption>꽂힌 깃발(${sorted.length}개): <strong>${sorted.length > 0 ? sorted.map(d => `1/${d}`).join(' > ') : '없음'}</strong></figcaption></figure>`;
 }
 
 /** 가로 4칸, 세로 3칸인 12칸 판초콜릿. 3명이 나누면 가로 한 줄(4칸), 4명이 나누면 세로 한 줄(3칸)을 받는다. */
