@@ -14,6 +14,10 @@ const previewAttrs = (ctx: SvgThemeContext) => ctx.previewLocked
   ? 'role="img"'
   : 'data-svg-action="toggle-spoiler" tabindex="0" role="button" class="touchable-svg"';
 
+// 막대 왼쪽부터 칠한 칸. 바깥쪽 모서리만 둥글고, 칸 선과 만나는 오른쪽은 반듯하다.
+export const barPart = (y: number, width: number, height: number, r: number, name = 'bar-fill') =>
+  `<path d="M${width} ${y}H${r}a${r} ${r} 0 0 0-${r} ${r}v${height - 2 * r}a${r} ${r} 0 0 0 ${r} ${r}H${width}z" class="${name}"/>`;
+
 export function circleFractionSvg(denominator: number, undividedPreview: boolean, ctx: SvgThemeContext): string {
   const cx = 80;
   const cy = 80;
@@ -111,7 +115,7 @@ export function barFractionSvg(denominator: number, undividedPreview: boolean, c
     ? `<line x1="4" y1="22" x2="${Math.max(6, segmentWidth - 4).toFixed(2)}" y2="22" class="bar-pattern"/><line x1="4" y1="46" x2="${Math.max(6, segmentWidth - 4).toFixed(2)}" y2="46" class="bar-pattern"/>`
     : '';
 
-  return `<figure class="fraction ${ctx.patternMode ? 'pattern-active' : ''}"><svg viewBox="0 0 600 70" role="img" aria-label="같은 길이의 전체를 ${denominator}등분하고 첫 한 조각을 칠한 분수 막대, 1/${denominator}"><rect x="0" y="10" width="600" height="48" rx="8" class="bar-track"/><rect x="0" y="10" width="${segmentWidth}" height="48" rx="8" class="bar-fill"/>${patternOverlay}${dividers}</svg><figcaption><strong>1/${denominator}</strong> (${denominator}조각 중 1조각)</figcaption></figure>`;
+  return `<figure class="fraction ${ctx.patternMode ? 'pattern-active' : ''}"><svg viewBox="0 0 600 70" role="img" aria-label="같은 길이의 전체를 ${denominator}등분하고 첫 한 조각을 칠한 분수 막대, 1/${denominator}"><rect x="0" y="10" width="600" height="48" rx="8" class="bar-track"/>${barPart(10, segmentWidth, 48, 8)}${patternOverlay}${dividers}</svg><figcaption><strong>1/${denominator}</strong> (${denominator}조각 중 1조각)</figcaption></figure>`;
 }
 
 const FLAG_ROW = 1.9;
@@ -143,5 +147,5 @@ export function renderChocolate(x: number, parts: 3 | 4): string {
   const [share, cuts, cells] = parts === 3
     ? [`width="${width}" height="${cell}" class="bar-fill"`, across, down]
     : [`width="${cell}" height="${height}" class="bar-fill-2"`, down, across];
-  return `<rect x="${x}" y="${top}" width="${width}" height="${height}" rx="4" class="bar-track"/><rect x="${x}" y="${top}" rx="4" ${share}/><path d="${cells}" class="cell-line"/><path d="${cuts}" class="bar-gap"/>`;
+  return `<rect x="${x}" y="${top}" width="${width}" height="${height}" rx="4" class="bar-track"/><rect x="${x}" y="${top}" rx="4" ${share}/><path d="${cells}" class="cell-line"/><path d="${cuts}" class="cell-cut"/>`;
 }

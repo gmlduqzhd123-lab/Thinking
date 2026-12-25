@@ -28,6 +28,8 @@
   --lesson-focus-ring: #ff9500;
   --lesson-chart-bg: #f4f6f8;
   --lesson-track-bg: #dde3eb;
+  --lesson-bar-track: #dde3eb;
+  --lesson-cell-line: #15181e;
   --lesson-bar-stroke: #2b3340;
   --lesson-bar-fill: #ffb224;
   --lesson-bar-fill-2: #6cc0ff;
@@ -74,9 +76,11 @@
     --lesson-focus-ring: #ffb224;
     --lesson-chart-bg: #20252d;
     --lesson-track-bg: #3c4553;
+    --lesson-bar-track: #546072;
+    --lesson-cell-line: #000;
     --lesson-bar-stroke: #c5cedb;
     --lesson-bar-fill: #ffb224;
-    --lesson-bar-fill-2: #4aa3ea;
+    --lesson-bar-fill-2: #6cc0ff;
     --lesson-bar-uneven: #7a3f45;
     --lesson-correct-fill: #2fb283;
     --lesson-secondary-bg: #1b1f26;
@@ -108,9 +112,11 @@
     --lesson-focus-ring: #ffb224;
     --lesson-chart-bg: #20252d;
     --lesson-track-bg: #3c4553;
+    --lesson-bar-track: #546072;
+    --lesson-cell-line: #000;
     --lesson-bar-stroke: #c5cedb;
     --lesson-bar-fill: #ffb224;
-    --lesson-bar-fill-2: #4aa3ea;
+    --lesson-bar-fill-2: #6cc0ff;
     --lesson-bar-uneven: #7a3f45;
     --lesson-correct-fill: #2fb283;
     --lesson-secondary-bg: #1b1f26;
@@ -220,12 +226,15 @@ nav {
 }
 .bar-pair .fraction:not(.fraction-circle, .fraction-cup, .fraction-numberline) svg { max-width: 45rem; }
 
-.bar-track { fill: var(--lesson-track-bg); }
+.bar-track { fill: var(--lesson-bar-track); }
 .bar-fill { fill: var(--lesson-bar-fill); }
 .bar-fill-2 { fill: var(--lesson-bar-fill-2); }
 .bar-uneven { fill: var(--lesson-bar-uneven); }
-.bar-gap { stroke: var(--lesson-surface); stroke-width: 4; }
-.cell-line { stroke: #15181e; stroke-width: 1; }
+/* 칸을 나누는 선: 그림이 커지거나 작아져도 굵기는 글씨 크기만 따라간다 */
+.bar-gap { stroke: var(--lesson-cell-line); stroke-width: 0.16rem; vector-effect: non-scaling-stroke; }
+/* 판초콜릿: 원래 있던 칸은 가는 선, 나누어 자른 곳은 틈으로 보인다 */
+.cell-line { stroke: var(--lesson-cell-line); stroke-width: 1; }
+.cell-cut { stroke: var(--lesson-surface); stroke-width: 4; }
 .bar-pattern { fill: none; stroke: #15181e; stroke-width: 2.5; stroke-dasharray: 6 5; }
 .cup-line { fill: none; stroke: var(--lesson-bar-stroke); stroke-width: 3; }
 .line-dot, .flag-cloth { fill: var(--lesson-line-point); }

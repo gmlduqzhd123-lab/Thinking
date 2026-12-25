@@ -8,7 +8,7 @@ import { loadSettings, saveSetting } from './settings';
 import { askDialog, installHidden, openInstall } from './ys-kit';
 import { ICONS, LOGO, UNIT_ICONS } from './lesson-icons';
 import { createLessonQrSvg, copyLessonUrl } from './lesson-share';
-import { barFractionSvg, renderChocolate, renderFlagNumberLineSvg, type VisualModel } from './lesson-svg';
+import { barFractionSvg, barPart, renderChocolate, renderFlagNumberLineSvg, type VisualModel } from './lesson-svg';
 
 // 수업 화면은 제목·분모만 쓴다. AI 예문 등 나머지 단원 자료는 묶음 파일에 넣지 않는다.
 const TOPICS = [m01, m02, m03];
@@ -761,7 +761,7 @@ function renderFillWholeContent(): string {
   return `<figure class="whole-fill-figure ${patternMode ? 'pattern-active' : ''}">
       <svg class="touchable-svg" viewBox="0 0 600 66" role="img" aria-label="1/${exploreDenominator} 조각을 ${clampedFilled}개 모아 ${clampedFilled}/${exploreDenominator}만큼 채운 막대">
         <rect x="0" y="10" width="600" height="44" rx="8" class="bar-track"/>
-        <rect x="0" y="10" width="${filledW.toFixed(2)}" height="44" rx="8" class="bar-fill"/>
+        ${isComplete ? '<rect x="0" y="10" width="600" height="44" rx="8" class="bar-fill"/>' : barPart(10, filledW, 44, 8)}
         ${fillPattern}
         ${dividers}
         ${hitSlices}
@@ -936,7 +936,7 @@ function renderExplorePhase(): string {
       </section>
       <section class="experiment-box fair-cut-box" aria-label="실험 4 공평하게 똑같이 나누기 조건 실험">
         <h3>실험 4 · 똑같이 나누어야 1/3</h3>
-        <figure class="fair-cut-figure"><svg class="touchable-svg" tabindex="0" role="button" data-svg-action="toggle-fair-cut" viewBox="0 0 600 66" aria-label="${fairCutAligned ? '눈금을 똑같은 간격(200씩)으로 정렬해 바르게 3등분한 1/3 모형' : '눈금이 90, 260으로 똑같지 않게 잘려 크기가 서로 다른 3조각 모형'}"><rect x="0" y="10" width="600" height="44" rx="8" class="bar-track"/><rect x="0" y="10" width="${fairCutAligned ? 200 : 90}" height="44" rx="8" class="${fairCutAligned ? 'bar-fill' : 'bar-uneven'}"/><line x1="${fairCutAligned ? 200 : 90}" y1="10" x2="${fairCutAligned ? 200 : 90}" y2="54" class="bar-gap"/><line x1="${fairCutAligned ? 400 : 260}" y1="10" x2="${fairCutAligned ? 400 : 260}" y2="54" class="bar-gap"/></svg><figcaption class="bar-note">${fairCutAligned ? '세 조각의 크기가 모두 똑같음 → 진짜 1/3!' : '조각 크기가 서로 다름 → 1/3이 아니에요!'}</figcaption></figure>
+        <figure class="fair-cut-figure"><svg class="touchable-svg" tabindex="0" role="button" data-svg-action="toggle-fair-cut" viewBox="0 0 600 66" aria-label="${fairCutAligned ? '눈금을 똑같은 간격(200씩)으로 정렬해 바르게 3등분한 1/3 모형' : '눈금이 90, 260으로 똑같지 않게 잘려 크기가 서로 다른 3조각 모형'}"><rect x="0" y="10" width="600" height="44" rx="8" class="bar-track"/>${fairCutAligned ? barPart(10, 200, 44, 8) : barPart(10, 90, 44, 8, 'bar-uneven')}<line x1="${fairCutAligned ? 200 : 90}" y1="10" x2="${fairCutAligned ? 200 : 90}" y2="54" class="bar-gap"/><line x1="${fairCutAligned ? 400 : 260}" y1="10" x2="${fairCutAligned ? 400 : 260}" y2="54" class="bar-gap"/></svg><figcaption class="bar-note">${fairCutAligned ? '세 조각의 크기가 모두 똑같음 → 진짜 1/3!' : '조각 크기가 서로 다름 → 1/3이 아니에요!'}</figcaption></figure>
         <button type="button" data-action="toggle-fair-cut" class="secondary-btn" aria-pressed="${fairCutAligned}">${fairCutAligned ? '다르게 나눈 모습 보기' : '똑같은 간격으로 나누기'}</button>
         <p id="fair-cut-status" class="answer" role="status">${fairCutAligned ? '<strong>똑같이 나누기 성공!</strong> 전체를 <strong>똑같은 크기</strong>로 나누었을 때만 <strong>1/3</strong>이라고 부를 수 있어요!' : '조각 크기가 다르면 3조각 중 1조각이어도 <strong>1/3이 아닙니다</strong>. 똑같이 나누어 보세요!'}</p>
       </section>
@@ -951,7 +951,7 @@ function renderExplorePhase(): string {
       <section class="experiment-box trap-box" data-exp="6" aria-label="깜짝 실험 원래 전체 크기가 다를 때">
         <h3>실험 6 · 원래 ${snackName()} 전체 크기가 다르면?</h3>
         <button type="button" data-action="toggle-trap" class="secondary-btn" aria-pressed="${showTrapExperiment}">${showTrapExperiment ? '깜짝 실험 닫기' : '작은 간식의 1/2과 큰 간식의 1/4 비교하기'}</button>
-        ${showTrapExperiment ? `<div class="trap-experiment-content" role="region" aria-label="전체 크기가 서로 다른 두 간식 비교"><svg viewBox="0 0 600 84" role="img" aria-label="작은 미니 간식의 1/2 조각(길이 100)과 특대형 간식의 1/4 조각(길이 140) 비교"><rect x="0" y="10" width="200" height="26" rx="6" class="bar-track"/><rect x="0" y="10" width="100" height="26" rx="6" class="bar-fill"/><line x1="100" y1="10" x2="100" y2="36" class="bar-gap"/><rect x="0" y="46" width="560" height="26" rx="6" class="bar-track"/><rect x="0" y="46" width="140" height="26" rx="6" class="bar-fill-2"/><line x1="140" y1="46" x2="140" y2="72" class="bar-gap"/><line x1="280" y1="46" x2="280" y2="72" class="bar-gap"/><line x1="420" y1="46" x2="420" y2="72" class="bar-gap"/></svg><p class="bar-note">위: 작은 미니 ${snackName()}의 1/2<br>아래: 특대형 ${snackName()}의 1/4 (더 큼!)</p><p class="answer"><strong>깜짝 발견!</strong> 원래 전체 크기가 다르면 <strong>1/4</strong>이 <strong>1/2</strong>보다 클 수도 있어요! 반드시 <strong>"전체 크기가 같다"</strong>는 약속이 필요합니다.</p></div>` : ''}
+        ${showTrapExperiment ? `<div class="trap-experiment-content" role="region" aria-label="전체 크기가 서로 다른 두 간식 비교"><svg viewBox="0 0 600 84" role="img" aria-label="작은 미니 간식의 1/2 조각(길이 100)과 특대형 간식의 1/4 조각(길이 140) 비교"><rect x="0" y="10" width="200" height="26" rx="6" class="bar-track"/>${barPart(10, 100, 26, 6)}<line x1="100" y1="10" x2="100" y2="36" class="bar-gap"/><rect x="0" y="46" width="560" height="26" rx="6" class="bar-track"/>${barPart(46, 140, 26, 6, 'bar-fill-2')}<line x1="140" y1="46" x2="140" y2="72" class="bar-gap"/><line x1="280" y1="46" x2="280" y2="72" class="bar-gap"/><line x1="420" y1="46" x2="420" y2="72" class="bar-gap"/></svg><p class="bar-note">위: 작은 미니 ${snackName()}의 1/2<br>아래: 특대형 ${snackName()}의 1/4 (더 큼!)</p><p class="answer"><strong>깜짝 발견!</strong> 원래 전체 크기가 다르면 <strong>1/4</strong>이 <strong>1/2</strong>보다 클 수도 있어요! 반드시 <strong>"전체 크기가 같다"</strong>는 약속이 필요합니다.</p></div>` : ''}
       </section>
       <section class="experiment-box reallife-box" aria-label="생활 속 숨은 단위분수 찾기">
         <h3>실험 7 · 시계(60분)·판초콜릿(12칸) 분수</h3>
@@ -1196,7 +1196,7 @@ function renderResultPhase(): string {
       </div>
       <div class="bridge-mission-card" role="region" aria-label="다음 시간 맛보기 분모가 같은 분수 비교">
         <h3>다음 시간 맛보기 · <strong>2/5와 3/5</strong></h3>
-        <figure class="bridge-figure"><svg viewBox="0 0 600 84" role="img" aria-label="5등분 중 2조각을 칠한 2/5 막대와 3조각을 칠한 3/5 막대 비교"><rect x="0" y="8" width="600" height="28" rx="6" class="bar-track"/><rect x="0" y="8" width="240" height="28" rx="6" class="bar-fill"/><line x1="120" y1="8" x2="120" y2="36" class="bar-gap"/><line x1="240" y1="8" x2="240" y2="36" class="bar-gap"/><line x1="360" y1="8" x2="360" y2="36" class="bar-gap"/><line x1="480" y1="8" x2="480" y2="36" class="bar-gap"/><rect x="0" y="46" width="600" height="28" rx="6" class="bar-track"/><rect x="0" y="46" width="360" height="28" rx="6" class="bar-fill-2"/><line x1="120" y1="46" x2="120" y2="74" class="bar-gap"/><line x1="240" y1="46" x2="240" y2="74" class="bar-gap"/><line x1="360" y1="46" x2="360" y2="74" class="bar-gap"/><line x1="480" y1="46" x2="480" y2="74" class="bar-gap"/></svg><figcaption class="bar-note">위: 2/5 (1/5이 2개) · 아래: 3/5 (1/5이 3개)</figcaption></figure>
+        <figure class="bridge-figure"><svg viewBox="0 0 600 84" role="img" aria-label="5등분 중 2조각을 칠한 2/5 막대와 3조각을 칠한 3/5 막대 비교"><rect x="0" y="8" width="600" height="28" rx="6" class="bar-track"/>${barPart(8, 240, 28, 6)}<line x1="120" y1="8" x2="120" y2="36" class="bar-gap"/><line x1="240" y1="8" x2="240" y2="36" class="bar-gap"/><line x1="360" y1="8" x2="360" y2="36" class="bar-gap"/><line x1="480" y1="8" x2="480" y2="36" class="bar-gap"/><rect x="0" y="46" width="600" height="28" rx="6" class="bar-track"/>${barPart(46, 360, 28, 6, 'bar-fill-2')}<line x1="120" y1="46" x2="120" y2="74" class="bar-gap"/><line x1="240" y1="46" x2="240" y2="74" class="bar-gap"/><line x1="360" y1="46" x2="360" y2="74" class="bar-gap"/><line x1="480" y1="46" x2="480" y2="74" class="bar-gap"/></svg><figcaption class="bar-note">위: 2/5 (1/5이 2개) · 아래: 3/5 (1/5이 3개)</figcaption></figure>
         <div class="bridge-choice-row" role="group" aria-label="2/5와 3/5 중 더 큰 분수 고르기">
           <button type="button" data-bridge-pick="left" class="secondary-btn ${bridgeChoice === 'left' ? 'rule-card-wrong' : ''}" aria-pressed="${bridgeChoice === 'left'}">2/5가 더 크다</button>
           <button type="button" data-bridge-pick="right" class="secondary-btn ${bridgeChoice === 'right' ? pickedClass(true) : ''}" aria-pressed="${bridgeChoice === 'right'}">3/5가 더 크다</button>
