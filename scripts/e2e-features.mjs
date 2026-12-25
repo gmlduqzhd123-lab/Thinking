@@ -970,11 +970,11 @@ async function testChocolateCells(browser) {
   log('실험 7: 판초콜릿 그림에서 12칸이 보이고 칠한 칸이 4칸·3칸', bad.length === 0, bad.join(' / '));
 }
 
-// 칠판의 원·컵 그림: 화면 높이의 17% 이상으로 크고, 큰 칠판에서는 스크롤 없이 들어오며, 그림이 위아래 버튼을 덮지 않는다
+// 칠판의 원·컵 그림: 전보다 크고, 큰 칠판에서는 스크롤 없이 들어오며, 버튼을 덮지 않고, 누르면 눈금이 열리고, 설명이 바뀌어도 제자리에 있다
 async function testBoardPictures(browser) {
   const bad = [];
   const seen = [];
-  await Promise.all([[1024, 768], [1366, 768], [1920, 1080], [3840, 2160]].map(async ([width, height]) => {
+  await Promise.all([[1024, 768], [1024, 1366], [1366, 768], [1920, 1080], [3840, 2160]].map(async ([width, height]) => {
     const page = await browser.newPage({ viewport: { width, height } });
     page.on('pageerror', e => bad.push(e.message));
     page.setDefaultTimeout(5000);
@@ -989,23 +989,33 @@ async function testBoardPictures(browser) {
         const controls = [...document.querySelectorAll('#step button')].filter(b => b.checkVisibility()).map(b => b.getBoundingClientRect());
         return {
           size: shapes.map(({ shape }) => Math.round(shape.height)),
+          left: shapes.map(({ shape }) => Math.round(shape.left)),
           touching: shapes.filter(({ shape, caption }) => overlap(shape, caption) || controls.some(c => overlap(shape, c) || overlap(caption, c))).length,
           over: Math.max(document.documentElement.scrollHeight - innerHeight, 0),
           wide: Math.max(document.documentElement.scrollWidth - innerWidth, 0),
         };
       });
       if (width === 1920) seen.push(`${where} ${r.size[0]}px`);
-      if (r.size.length !== count || r.size.some(h => h < height * 0.17) || r.touching || r.wide || (width >= 1920 && r.over)) bad.push(`${name} ${where} ${JSON.stringify(r)}`);
+      if (r.size.length !== count || r.size.some(h => h < Math.min(height, width) * 0.18) || r.touching || r.wide || (width >= 1920 && r.over)) bad.push(`${name} ${where} ${JSON.stringify(r)}`);
+      return r.left.join();
     };
     try {
       await page.goto(`${BASE}lesson.html?topic=2`, { waitUntil: 'domcontentloaded' });
       await page.click('#board-toggle');
       await page.click('#step [data-action="toggle-model"]');
+      const whole = await look('1단계 원');
+      await page.locator('.fraction-circle svg').first().click();
+      const hint = await look('1단계 눈금');
+      if (await page.locator('#step [data-action="toggle-spoiler"]').getAttribute('aria-pressed') !== 'true') bad.push(`${name} 원을 눌러도 눈금이 열리지 않음`);
+      if (whole !== hint) bad.push(`${name} 눈금을 열면 원이 움직임 ${whole} → ${hint}`);
       await page.click('[data-pick-poll="first"][data-pick-choice="A"]');
-      await look('1단계 원');
       await page.click('[data-step-index="1"]');
+      await page.click('#step [data-quick-denom="8"]');
       await page.click('#step [data-action="more"]');
-      await look('2단계 원');
+      const nine = await look('2단계 9명');
+      await page.click('#step [data-action="more"]');
+      const ten = await look('2단계 10명');
+      if (nine !== ten) bad.push(`${name} 사람 수를 바꾸면 원이 움직임 ${nine} → ${ten}`);
       await page.click('[data-step-index="2"]');
       await page.click('[data-pick-poll="transfer"][data-pick-choice="A"]');
       await look('3단계 원');
@@ -1021,7 +1031,7 @@ async function testBoardPictures(browser) {
     }
     await page.close();
   }));
-  log('칠판 원·컵 그림: 크게 보이고, 큰 칠판은 스크롤 없이 들어오며, 버튼을 덮지 않음(화면 4가지)', bad.length === 0, bad.join(' / ') || seen.join(', '));
+  log('칠판 원·컵 그림: 크게 보이고, 큰 칠판은 스크롤 없이 들어오며, 버튼을 덮지 않고, 누르면 눈금이 열림(화면 5가지)', bad.length === 0, bad.join(' / ') || seen.join(', '));
 }
 
 /** 짝 토론이 끝나면 떠드는 교실에서도 들리게 크고 긴 종이 울린다. 앱이 만든 소리를 그대로 그려서 크기와 길이를 잰다. */

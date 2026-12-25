@@ -22,7 +22,7 @@ export function circleFractionSvg(denominator: number, undividedPreview: boolean
     const previewPattern = ctx.patternMode
       ? `<circle cx="${cx}" cy="${cy}" r="${r - 14}" class="bar-pattern"/>`
       : '';
-    return `<figure class="fraction fraction-circle ${ctx.patternMode ? 'pattern-active' : ''}"><svg ${previewAttrs(ctx)} viewBox="0 0 160 160" aria-label="아직 자르지 않은 전체 크기가 같은 간식 모형 (${denominator}명이 똑같이 나눌 예정)"><circle cx="${cx}" cy="${cy}" r="${r}" class="bar-fill"/>${previewPattern}</svg><figcaption>똑같은 ${ctx.snackName} 1개의 <strong>1/${denominator}</strong>은? (${denominator}명 중 1조각)</figcaption></figure>`;
+    return `<figure class="fraction fraction-circle ${ctx.patternMode ? 'pattern-active' : ''}"><svg ${previewAttrs(ctx)} viewBox="0 0 160 160" aria-label="아직 자르지 않은 전체 크기가 같은 간식 모형 (${denominator}명이 똑같이 나눌 예정)"><circle cx="${cx}" cy="${cy}" r="${r}" class="bar-fill"/>${previewPattern}</svg><figcaption>똑같은 ${ctx.snackName} 1개의 <span class="keep-together"><strong>1/${denominator}</strong>은?</span> (${denominator}명 중 1조각)</figcaption></figure>`;
   }
 
   const angleStep = (2 * Math.PI) / denominator;

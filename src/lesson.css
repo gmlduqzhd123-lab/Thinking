@@ -861,7 +861,8 @@ button[data-reason][aria-pressed="true"] {
   padding: 5px 10px;
   border: 2px dashed var(--lesson-text-muted);
 }
-.journey-review b { margin-left: 0.3em; white-space: nowrap; }
+.keep-together, .journey-review b { white-space: nowrap; }
+.journey-review b { margin-left: 0.3em; }
 
 .journey-label {
   font-size: 0.82rem;
@@ -1742,8 +1743,9 @@ span.stamp-item { color: var(--lesson-text-muted); }
     grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
     gap: 1rem;
   }
-  /* 원과 컵은 화면 높이에 맞춰 키우고, 그림 둘레의 빈 곳만큼 당겨 설명을 바로 붙인다. */
+  /* 원과 컵은 화면 크기에 맞춰 키우고, 그림 둘레의 빈 곳만큼 당겨 설명을 바로 붙인다. */
   :root[data-board] :is(.fraction-circle, .fraction-cup) {
+    --size: clamp(155px, 25vh, 25vw);
     display: flex;
     flex-flow: column;
     flex-basis: 40%;
@@ -1754,13 +1756,14 @@ span.stamp-item { color: var(--lesson-text-muted); }
   :root[data-board] :is(.fraction-circle, .fraction-cup) svg {
     flex: none;
     width: auto;
-    height: max(155px, 25vh);
+    height: var(--size);
     max-height: none;
-    margin: -3vh;
-    /* 당긴 빈 둘레가 위아래 버튼을 덮어 눌리지 않게 되는 것을 막는다. */
+    margin: calc(var(--size) * -0.12);
+    /* 당긴 빈 둘레가 위아래 버튼을 덮지 않게 하고, 색칠된 그림만 눌리게 한다(1단계 원은 누르면 눈금이 열린다). */
     pointer-events: none;
   }
-  :root[data-board] .fraction-cup svg { margin: -2vh -5vh; }
+  :root[data-board] :is(.fraction-circle, .fraction-cup) svg > * { pointer-events: auto; }
+  :root[data-board] .fraction-cup svg { margin: calc(var(--size) * -0.08) calc(var(--size) * -0.2); }
   :root[data-board] :is(.fraction-circle, .fraction-cup) figcaption { line-height: 1.75; text-align: center; text-wrap: balance; }
   :root[data-board] :is(#explore-discovery-2, .check-subcard) .answer { margin-block: 0.3rem; }
   :root[data-board] #explore-cmp-badge { margin-bottom: 0; }
@@ -1803,10 +1806,10 @@ span.stamp-item { color: var(--lesson-text-muted); }
   .again-visual figcaption .frac { margin-block: 0.06em; }
 }
 
-/* 폭이 넉넉한 칠판은 원과 컵의 설명을 옆에 두어, 그림을 키우고도 한 화면에 들어오게 한다. */
-@media screen and (min-width: 1200px) {
-  :root[data-board] :is(.fraction-circle, .fraction-cup) { flex-flow: row; }
-  :root[data-board] :is(.fraction-circle, .fraction-cup) figcaption { text-align: start; }
+/* 가로로 넓은 칠판은 원과 컵의 설명을 옆에 두어, 그림을 키우고도 한 화면에 들어오게 한다. */
+@media screen and (min-width: 1200px) and (min-aspect-ratio: 3/2) {
+  :root[data-board] :is(.fraction-circle, .fraction-cup) { --size: clamp(155px, 25vh, 16vw); flex-flow: row; justify-content: start; gap: 0.7rem; }
+  :root[data-board] :is(.fraction-circle, .fraction-cup) figcaption { margin-inline-end: 0.5rem; text-align: start; }
 }
 
 /* 큰 칠판의 2·3단계는 설명을 막대 오른쪽에 붙여, 위아래로 놓고도 한 화면에 들어오게 한다. */
