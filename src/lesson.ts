@@ -675,7 +675,7 @@ function renderThinkPhase(): string {
 
   return `<div class="unit-card-bar" role="group" aria-label="탐구할 분수 이야기 고르기">${unitCards}<button type="button" id="random-unit-btn" data-action="random-unit" class="secondary-btn random-unit-pill ${customPair ? 'unit-card-active' : ''}" aria-pressed="${customPair !== null}">깜짝 분수${customPair ? ` <small>(1/${firstA}과 1/${firstB})</small>` : ''}</button></div>
     <div class="step-card">
-      <h2 tabindex="-1">${thinkQuestion()}</h2>
+      <div class="question-row"><h2 tabindex="-1">${thinkQuestion()}</h2><p class="unit-word">분자가 1인 분수를 <strong>단위분수</strong>라고 해요.</p></div>
       <div class="think-grid"><div>
       <div class="story-dilemma-card" role="region" aria-label="${story.badge}">
         <span class="story-badge">${story.badge}</span>

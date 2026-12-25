@@ -986,6 +986,17 @@ summary:focus-visible {
 /* ─── 학생 흥미·몰입 및 교실 활용 10대 기능 추가 스타일 ────────── */
 .unit-stamp-tag { margin-left: 0.4em; font-weight: 700; color: var(--lesson-accent-blue); }
 
+/* 질문과 낱말 뜻: 넓은 화면은 나란히 놓고, 좁은 화면은 뜻을 질문 위에 둔다(질문 아래는 읽어주기 안내 글 자리) */
+.question-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.2rem 1.4rem;
+  margin-block: 1.245rem;
+}
+
+.question-row > * { margin: 0; }
+
 .story-dilemma-card {
   position: relative;
   display: flex;
@@ -1733,6 +1744,8 @@ span.stamp-item { color: var(--lesson-text-muted); }
   :root[data-board] #lesson-app > .sr-only { grid-column: 1; }
   :root[data-board] h1 { font-size: 1.1rem; }
   :root[data-board] h2 { font-size: 1.45rem; margin: 0.4rem 0; }
+  :root[data-board] .question-row { margin-block: 0.4rem; }
+  :root[data-board] .question-row h2 { margin: 0; }
   :root[data-board] #step { padding: 0; }
   :root[data-board] .story-dilemma-card { margin-block: 0.2rem; }
   :root[data-board] .teacher-dock-zone { margin-top: 0.4rem; }
@@ -1799,9 +1812,11 @@ span.stamp-item { color: var(--lesson-text-muted); }
 /* 휴대폰에서는 주제와 보기를 2×2로 놓아, 질문·막대·보기가 첫 화면에 함께 보이게 한다. */
 @media screen and (max-width: 550px) {
   .unit-card-bar { display: grid; grid-template-columns: 1fr 1fr; }
-  .unit-card-btn { gap: 0.5em; padding: 6px 8px; }
+  .unit-card-btn { gap: 0.5em; padding: 2px 8px; }
   .unit-card-btn > svg { width: 2em; height: 2em; }
   .unit-card-btn strong { font-size: 0.92rem; }
+  .question-row { flex-direction: column; align-items: flex-start; row-gap: 0.1rem; margin-top: 0; }
+  .unit-word { order: -1; }
   .think-grid .solo-choice-grid { grid-template-columns: 1fr 1fr; }
   .story-dilemma-card .question-lead { order: 1; flex-basis: 100%; }
   .story-dilemma-card .tts-btn { margin-left: auto; }
