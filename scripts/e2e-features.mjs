@@ -1028,7 +1028,7 @@ async function testTalkBell(browser) {
   log('짝 토론 끝 종: 도중에 멈추거나 효과음을 끄면 울리지 않음', stopped.every(s => s.seconds < 0.2) && muted.length === 0 && errors.length === 0, `멈춤 ${say(stopped)} / 음소거 ${say(muted)} ${errors.join('; ')}`);
   await page.close();
 
-  // 진짜 소리 장치로: 종이 울리는 중에 효과음을 끄면 바로 멈추고, 다시 켜면 또 난다
+  // 진짜 소리 장치로: 종이 울리는 중에 효과음을 끄거나 앱을 나가면 바로 멈추고, 다시 켜면 또 난다
   const real = await browser.newPage();
   await real.clock.install();
   await real.addInitScript(() => {
@@ -1048,7 +1048,11 @@ async function testTalkBell(browser) {
   await real.clock.runFor(1000);
   await real.click('#sound-toggle');
   const again = await states();
-  log('짝 토론 끝 종: 울리는 중에 효과음을 끄면 바로 멈추고, 다시 켜면 소리가 남', /^(running|suspended)$/.test(ringing) && silent === 'closed' && /^closed,(running|suspended)$/.test(again), `${ringing} → ${silent} → ${again}`);
+  // 앱을 나갔다가 '뒤로'로 돌아왔을 때 남은 종이 이어서 울리면 안 된다
+  await real.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true })));
+  await real.waitForFunction(() => window.made.every(c => c.state === 'closed'), null, { timeout: 3000 }).catch(() => {});
+  const left = await states();
+  log('짝 토론 끝 종: 울리는 중에 효과음을 끄거나 앱을 나가면 바로 멈추고, 다시 켜면 소리가 남', /^(running|suspended)$/.test(ringing) && silent === 'closed' && /^closed,(running|suspended)$/.test(again) && left === 'closed,closed', `${ringing} → ${silent} → ${again} → ${left}`);
   await real.close();
 }
 

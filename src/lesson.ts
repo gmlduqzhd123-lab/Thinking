@@ -213,6 +213,12 @@ function stopSpeech() {
   }
 }
 
+// 울리던 종을 바로 멈춘다. 다음 소리가 날 때 새로 만든다.
+function stopSounds() {
+  void sharedAudioCtx?.close().catch(() => {});
+  sharedAudioCtx = undefined;
+}
+
 // 소리마다 [높이(Hz), 시작(초), 길이(초), 크기]. 종은 떠드는 교실에서도 들리게 크고 길게 세 번 울린다.
 const SOUNDS = {
   click: [[440, 0, 0.11, 0.04]],
@@ -1564,9 +1570,7 @@ app.addEventListener('click', async event => {
     soundEnabled = !soundEnabled;
     if (!soundEnabled) {
       stopSpeech();
-      // 울리던 종도 바로 멈춘다. 다시 켜면 새로 만든다.
-      void sharedAudioCtx?.close().catch(() => {});
-      sharedAudioCtx = undefined;
+      stopSounds();
     }
     button.innerHTML = soundLabel();
     button.setAttribute('aria-pressed', String(soundEnabled));
@@ -2055,6 +2059,8 @@ window.addEventListener('beforeunload', event => {
 });
 window.addEventListener('pagehide', () => {
   historyBusy = true; // 나가는 중에는 기록을 옮기지 않는다
+  // 돌아왔을 때 남은 종이 이어서 울리지 않게 한다
+  stopSounds();
   resetSession();
 });
 // 처음 열 때도 온다. 새로고침하면 화면은 1단계로 돌아가므로 기록도 1단계로 맞춘다.
