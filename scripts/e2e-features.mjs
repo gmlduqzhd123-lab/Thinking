@@ -991,17 +991,19 @@ async function testBoardPictures(browser) {
           size: shapes.map(({ shape }) => Math.round(shape.height)),
           left: shapes.map(({ shape }) => Math.round(shape.left)),
           touching: shapes.filter(({ shape, caption }) => overlap(shape, caption) || controls.some(c => overlap(shape, c) || overlap(caption, c))).length,
+          stacked: shapes.length > 1 && Math.abs(shapes[0].shape.top - shapes[1].shape.top) > 2,
           over: Math.max(document.documentElement.scrollHeight - innerHeight, 0),
           wide: Math.max(document.documentElement.scrollWidth - innerWidth, 0),
         };
       });
       if (width === 1920) seen.push(`${where} ${r.size[0]}px`);
-      if (r.size.length !== count || r.size.some(h => h < Math.min(height, width) * 0.18) || r.touching || r.wide || (width >= 1920 && r.over)) bad.push(`${name} ${where} ${JSON.stringify(r)}`);
+      if (r.size.length !== count || r.size.some(h => h < Math.min(height, width) * 0.18) || r.touching || r.stacked || r.wide || (width >= 1920 && r.over)) bad.push(`${name} ${where} ${JSON.stringify(r)}`);
       return r.left.join();
     };
     try {
       await page.goto(`${BASE}lesson.html?topic=2`, { waitUntil: 'domcontentloaded' });
       await page.click('#board-toggle');
+      await page.evaluate(() => document.fonts.ready);
       await page.click('#step [data-action="toggle-model"]');
       const whole = await look('1단계 원');
       await page.locator('.fraction-circle svg').first().click();
