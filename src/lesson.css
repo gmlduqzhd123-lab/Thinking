@@ -225,6 +225,7 @@ nav {
 .bar-fill-2 { fill: var(--lesson-bar-fill-2); }
 .bar-uneven { fill: var(--lesson-bar-uneven); }
 .bar-gap { stroke: var(--lesson-surface); stroke-width: 4; }
+.cell-line { stroke: #15181e; stroke-width: 1; }
 .bar-pattern { fill: none; stroke: #15181e; stroke-width: 2.5; stroke-dasharray: 6 5; }
 .cup-line { fill: none; stroke: var(--lesson-bar-stroke); stroke-width: 3; }
 .line-dot, .flag-cloth { fill: var(--lesson-line-point); }

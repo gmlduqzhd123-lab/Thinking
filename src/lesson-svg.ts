@@ -133,3 +133,15 @@ export function renderFlagNumberLineSvg(pinnedFlags: number[], flagDenoms: reado
 
   return `<figure class="flag-line-figure"><svg class="touchable-svg" role="img" aria-label="0부터 1까지 수직선 위에 ${sorted.map(d => `1/${d}`).join(', ')} 깃발을 꽂아 위치를 비교한 모형"><line x1="${LINE_START}%" y1="${lineY}em" x2="${linePercent(1)}" y2="${lineY}em" ${LINE_STROKE} stroke-width="3.5"/>${ends}${flagsSvg}${tickHits}<text x="${LINE_START}%" y="${(lineY + 1.9).toFixed(1)}em">0</text><text x="${linePercent(1)}" dx="0.3em" y="${(lineY + 1.9).toFixed(1)}em" class="line-whole">전체 1</text></svg><figcaption>꽂힌 깃발(${sorted.length}개): <strong>${sorted.length > 0 ? sorted.map(d => `1/${d}`).join(' > ') : '없음'}</strong></figcaption></figure>`;
 }
+
+/** 가로 4칸, 세로 3칸인 12칸 판초콜릿. 3명이 나누면 가로 한 줄(4칸), 4명이 나누면 세로 한 줄(3칸)을 받는다. */
+export function renderChocolate(x: number, parts: 3 | 4): string {
+  const [cell, top] = [22.5, 7];
+  const [width, height] = [cell * 4, cell * 3];
+  const across = [1, 2].map(n => `M${x} ${top + cell * n}h${width}`).join('');
+  const down = [1, 2, 3].map(n => `M${x + cell * n} ${top}v${height}`).join('');
+  const [share, cuts, cells] = parts === 3
+    ? [`width="${width}" height="${cell}" class="bar-fill"`, across, down]
+    : [`width="${cell}" height="${height}" class="bar-fill-2"`, down, across];
+  return `<rect x="${x}" y="${top}" width="${width}" height="${height}" rx="4" class="bar-track"/><rect x="${x}" y="${top}" rx="4" ${share}/><path d="${cells}" class="cell-line"/><path d="${cuts}" class="bar-gap"/>`;
+}
