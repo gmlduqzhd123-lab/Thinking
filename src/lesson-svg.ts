@@ -14,6 +14,10 @@ const previewAttrs = (ctx: SvgThemeContext) => ctx.previewLocked
   ? 'role="img"'
   : 'data-svg-action="toggle-spoiler" tabindex="0" role="button" class="touchable-svg"';
 
+// 막대 왼쪽부터 칠한 칸. 바깥쪽 모서리만 둥글고, 칸 선과 만나는 오른쪽은 반듯하다.
+export const barPart = (y: number, width: number, height: number, r: number, name = 'bar-fill') =>
+  `<path d="M${width} ${y}H${r}a${r} ${r} 0 0 0-${r} ${r}v${height - 2 * r}a${r} ${r} 0 0 0 ${r} ${r}H${width}z" class="${name}"/>`;
+
 export function circleFractionSvg(denominator: number, undividedPreview: boolean, ctx: SvgThemeContext): string {
   const cx = 80;
   const cy = 80;
@@ -28,18 +32,17 @@ export function circleFractionSvg(denominator: number, undividedPreview: boolean
   const angleStep = (2 * Math.PI) / denominator;
   const startAngle = -Math.PI / 2;
   const endAngle = startAngle + angleStep;
-  const x1 = cx + r * Math.cos(startAngle);
-  const y1 = cy + r * Math.sin(startAngle);
-  const x2 = cx + r * Math.cos(endAngle);
-  const y2 = cy + r * Math.sin(endAngle);
+  const point = (radius: number, angle: number) => `${(cx + radius * Math.cos(angle)).toFixed(2)} ${(cy + radius * Math.sin(angle)).toFixed(2)}`;
   const largeArc = angleStep > Math.PI ? 1 : 0;
-  const sectorPath = `M ${cx} ${cy} L ${x1.toFixed(2)} ${y1.toFixed(2)} A ${r} ${r} 0 ${largeArc} 1 ${x2.toFixed(2)} ${y2.toFixed(2)} Z`;
+  const arc = (radius: number) => `${point(radius, startAngle)} A ${radius} ${radius} 0 ${largeArc} 1 ${point(radius, endAngle)}`;
+  const sectorPath = `M ${cx} ${cy} L ${arc(r)} Z`;
   const dividers = Array.from({ length: denominator }, (_, i) => {
     const a = startAngle + i * angleStep;
-    return `<line x1="${cx}" y1="${cy}" x2="${(cx + r * Math.cos(a)).toFixed(2)}" y2="${(cy + r * Math.sin(a)).toFixed(2)}" class="bar-gap"/>`;
+    const [x, y] = point(r, a).split(' ');
+    return `<line x1="${cx}" y1="${cy}" x2="${x}" y2="${y}" class="bar-gap"/>`;
   }).join('');
   const patternRing = ctx.patternMode
-    ? `<path d="${sectorPath}" class="bar-pattern"/>`
+    ? `<path d="M ${arc(50)} M ${arc(34)}" class="bar-pattern"/>`
     : '';
 
   return `<figure class="fraction fraction-circle ${ctx.patternMode ? 'pattern-active' : ''}"><svg viewBox="0 0 160 160" role="img" aria-label="같은 크기의 전체를 ${denominator}등분하고 첫 한 조각을 칠한 분수 원형 모형, 1/${denominator}"><circle cx="${cx}" cy="${cy}" r="${r}" class="bar-track"/><path d="${sectorPath}" class="bar-fill"/>${patternRing}${dividers}</svg><figcaption><strong>1/${denominator}</strong> (${denominator}조각 중 1조각)</figcaption></figure>`;
@@ -111,7 +114,7 @@ export function barFractionSvg(denominator: number, undividedPreview: boolean, c
     ? `<line x1="4" y1="22" x2="${Math.max(6, segmentWidth - 4).toFixed(2)}" y2="22" class="bar-pattern"/><line x1="4" y1="46" x2="${Math.max(6, segmentWidth - 4).toFixed(2)}" y2="46" class="bar-pattern"/>`
     : '';
 
-  return `<figure class="fraction ${ctx.patternMode ? 'pattern-active' : ''}"><svg viewBox="0 0 600 70" role="img" aria-label="같은 길이의 전체를 ${denominator}등분하고 첫 한 조각을 칠한 분수 막대, 1/${denominator}"><rect x="0" y="10" width="600" height="48" rx="8" class="bar-track"/><rect x="0" y="10" width="${segmentWidth}" height="48" rx="8" class="bar-fill"/>${patternOverlay}${dividers}</svg><figcaption><strong>1/${denominator}</strong> (${denominator}조각 중 1조각)</figcaption></figure>`;
+  return `<figure class="fraction ${ctx.patternMode ? 'pattern-active' : ''}"><svg viewBox="0 0 600 70" role="img" aria-label="같은 길이의 전체를 ${denominator}등분하고 첫 한 조각을 칠한 분수 막대, 1/${denominator}"><rect x="0" y="10" width="600" height="48" rx="8" class="bar-track"/>${barPart(10, segmentWidth, 48, 8)}${patternOverlay}${dividers}</svg><figcaption><strong>1/${denominator}</strong> (${denominator}조각 중 1조각)</figcaption></figure>`;
 }
 
 const FLAG_ROW = 1.9;
@@ -143,5 +146,5 @@ export function renderChocolate(x: number, parts: 3 | 4): string {
   const [share, cuts, cells] = parts === 3
     ? [`width="${width}" height="${cell}" class="bar-fill"`, across, down]
     : [`width="${cell}" height="${height}" class="bar-fill-2"`, down, across];
-  return `<rect x="${x}" y="${top}" width="${width}" height="${height}" rx="4" class="bar-track"/><rect x="${x}" y="${top}" rx="4" ${share}/><path d="${cells}" class="cell-line"/><path d="${cuts}" class="bar-gap"/>`;
+  return `<rect x="${x}" y="${top}" width="${width}" height="${height}" rx="4" class="bar-track"/><rect x="${x}" y="${top}" rx="4" ${share}/><path d="${cells}" class="cell-line"/><path d="${cuts}" class="cell-cut"/>`;
 }

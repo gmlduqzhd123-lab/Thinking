@@ -924,6 +924,87 @@ async function testExploreControls(browser) {
   log('2단계 실험 2: 인원 버튼과 −/＋만 막대 바로 위에 있고 비교 결과까지 한 화면에 보임', problems.length === 0, problems.join(', '));
 }
 
+/** 그림을 나누는 선이 교실 뒤에서도 보이도록, 화면에 찍힌 색으로 선의 굵기와 양옆 칸과의 밝기 차이를 잰다. */
+async function testCellLines(browser) {
+  const bad = [];
+  let seen = 0;
+  await Promise.all([[390, 844, 'light', ''], [320, 640, 'light', '&scale=large'], [1180, 820, 'dark', ''], [1920, 1080, 'light', '', true], [1920, 1080, 'dark', '', true]].map(async ([width, height, colorScheme, query, board]) => {
+    const page = await browser.newPage({ viewport: { width, height }, colorScheme, deviceScaleFactor: 2 });
+    page.on('pageerror', e => bad.push(e.message));
+    page.setDefaultTimeout(5000);
+    await page.goto(`${BASE}lesson.html?pair=3-12${query}`, { waitUntil: 'domcontentloaded' });
+    const step = async n => { await page.waitForTimeout(650); await page.click(`[data-step-index="${n}"]`); await page.waitForTimeout(650); };
+    const contrast = (...names) => page.evaluate(found => {
+      const [a, b] = found.map(name => {
+        const { stroke, fill } = getComputedStyle(document.querySelector(name));
+        return (stroke === 'none' ? fill : stroke).match(/\d+/g).slice(0, 3).map(v => v / 255).map(v => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((t, v, i) => t + v * [0.2126, 0.7152, 0.0722][i], 0.05);
+      });
+      return Math.max(a, b) / Math.min(a, b);
+    }, names);
+    const look = async (where, box, count) => {
+      const pictures = await page.locator(`${box} svg:has(.bar-gap)`).all();
+      const lines = [];
+      for (const picture of pictures) {
+        await picture.scrollIntoViewIfNeeded();
+        const image = (await page.screenshot()).toString('base64');
+        lines.push(...await picture.evaluate(async (svg, data) => {
+          const bitmap = await createImageBitmap(new Blob([Uint8Array.from(atob(data), c => c.charCodeAt(0))]));
+          const canvas = new OffscreenCanvas(bitmap.width, bitmap.height).getContext('2d');
+          canvas.drawImage(bitmap, 0, 0);
+          const light = (x, y) => {
+            const rgb = [...canvas.getImageData(Math.floor(x * 2), Math.floor(y * 2), 1, 1).data].slice(0, 3);
+            const [r, g, b] = rgb.map(v => v / 255).map(v => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+            return 0.2126 * r + 0.7152 * g + 0.0722 * b + 0.05;
+          };
+          return [...svg.querySelectorAll('.bar-gap')].map(line => {
+            const [a, b] = [1, 2].map(n => new DOMPoint(line[`x${n}`].baseVal.value, line[`y${n}`].baseVal.value).matrixTransform(line.getScreenCTM()));
+            const long = Math.hypot(b.x - a.x, b.y - a.y);
+            const across = d => light(a.x + (b.x - a.x) * 0.8 - (b.y - a.y) / long * d, a.y + (b.y - a.y) * 0.8 + (b.x - a.x) / long * d);
+            const sides = [across(-4), across(4)];
+            const ratio = v => sides.map(s => Math.max(s, v) / Math.min(s, v)).sort((x, y) => x - y);
+            const steps = Array.from({ length: 33 }, (_, i) => ratio(across(i / 4 - 4)));
+            const clear = steps.filter(([low, high]) => low >= 2.3 && high >= 3);
+            return { wide: clear.length / 4, ratio: Math.max(...steps.map(([low]) => low)).toFixed(1) };
+          });
+        }, image));
+      }
+      seen += lines.length;
+      // 비스듬한 선은 가장자리가 번져 실제 굵기(2.5px쯤)보다 가늘게 재진다
+      const weak = lines.filter(l => l.wide < 1.5);
+      if (lines.length !== count || weak.length) bad.push(`${width}px ${colorScheme} ${where} 선 ${lines.length}/${count} 흐림 ${weak.length} ${JSON.stringify(weak[0] ?? '')}`);
+    };
+    try {
+      if (board) await page.click('#board-toggle');
+      await page.click('[data-action="toggle-spoiler"]');
+      await look('1단계 막대', '.bar-pair', 13);
+      await page.click('[data-action="toggle-model"]');
+      await look('1단계 원', '.bar-pair', 15);
+      await page.click('[data-action="toggle-model"]');
+      await step(1);
+      await page.click('[data-explore-tab="all"]');
+      await page.click('[data-action="toggle-trap"]');
+      await page.click('[data-action="toggle-overlap"]');
+      const dash = await contrast('.overlap-comparison line', '.overlap-comparison .bar-track');
+      if (dash < 3) bad.push(`${width}px ${colorScheme} 실험 1 빨간 점선 흐림 ${dash.toFixed(1)}`);
+      await look('모아 채우기', '.whole-fill-figure', 11);
+      await look('실험 4', '.fair-cut-figure', 2);
+      await look('실험 6', '.trap-experiment-content', 4);
+      await step(2);
+      for (const poll of ['again', 'transfer']) await page.locator(`[data-pick-poll="${poll}"]`).first().click();
+      await page.click('[data-action="toggle-cup"]');
+      await look('3단계 컵', '.bar-pair', 27); // 1번 막대 2+11, 컵 3+11
+      await step(3);
+      await page.click('[data-fold-title="more"]');
+      await look('다음 시간', '.bridge-figure', 8);
+      const fills = [];
+      for (const name of ['bar-fill', 'bar-fill-2']) fills.push(await contrast(`.bridge-figure .${name}`, '.bridge-figure .bar-track'));
+      if (colorScheme === 'dark' && fills.some(v => v < 3)) bad.push(`${width}px 어두운 화면에서 칠한 칸과 빈칸이 비슷함 ${fills.map(v => v.toFixed(1))}`);
+    } catch (e) { bad.push(`${width}px ${colorScheme} ${e.message.split('\n')[0]}`); }
+    await page.close();
+  }));
+  log('그림을 나누는 선이 휴대폰·태블릿·큰 화면, 밝은·어두운 화면에서 모두 또렷하다 (막대·원·컵·실험)', bad.length === 0 && seen > 250, bad.slice(0, 4).join(' | ') || `선 ${seen}개`);
+}
+
 /** 실험 7: 판초콜릿 그림에서 12칸을 직접 셀 수 있고, 칠한 칸이 글에 적힌 4칸·3칸과 같다. 화면에 찍힌 색으로 센다. */
 async function testChocolateCells(browser) {
   const bad = [];
@@ -2257,6 +2338,7 @@ try {
   await testExploreControls(browser);
   await testExploreHidesAnswer(browser);
   await testChocolateCells(browser);
+  await testCellLines(browser);
   await testTalkBell(browser);
   await testBoardPictures(browser);
   await testFlagsStartEmpty(browser);
