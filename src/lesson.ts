@@ -14,7 +14,8 @@ import { barFractionSvg, barPart, renderChocolate, renderFlagNumberLineSvg, type
 const TOPICS = [m01, m02, m03];
 
 type Poll = 'first' | 'again' | 'transfer';
-type Phase = 'think' | 'explore' | 'check' | 'result';
+type Step = 'think' | 'explore' | 'check' | 'result';
+type Phase = 'start' | Step;
 type DuelPick = 'left' | 'right';
 type RuleChoice = 'bigger' | 'smaller' | 'same' | '';
 type LetterChoice = 'correct' | 'wrong' | '';
@@ -22,8 +23,10 @@ type ConfidenceLevel = 'low' | 'mid' | 'high' | '';
 type DuelRound = { id: number; leftDenom: number; rightDenom: number; answer: DuelPick };
 
 // ─── 상수 ────────────────────────────────────────────────────────
-const order: Phase[] = ['think', 'explore', 'check', 'result'];
+// 이야기 고르기(시작 화면)가 0번이고, 화면에 적힌 1~4단계는 그대로 1~4번이다.
+const order: Phase[] = ['start', 'think', 'explore', 'check', 'result'];
 const phaseLabels: Record<Phase, string> = {
+  start: '이야기 고르기',
   think: '생각 고르기',
   explore: '직접 실험하기',
   check: '다시 점검하기',
@@ -36,14 +39,14 @@ const storyDilemmas: Record<string, { badge: string; friend: string }> = {
   M03: { badge: '준호의 고민', friend: '준호' },
 };
 
-const teacherTalkPrompts: Record<Phase, string> = {
+const teacherTalkPrompts: Record<Step, string> = {
   think: '선생님 질문 톡: "짝에게 내가 고른 답과 이유를 30초 동안 설명해 볼까요?"',
   explore: '선생님 질문 톡: "나누는 수가 커질수록 한 조각이 어떻게 달라지는지, 이유와 함께 짝에게 말해 보세요!"',
   check: '선생님 질문 톡: "처음 생각과 지금 생각이 어떻게 달라졌는지 이야기해 볼까요?"',
   result: '선생님 질문 톡: "오늘 발견한 단위분수의 규칙을 한 문장으로 함께 읽어 봐요!"',
 };
 
-const talkFrames: Record<Phase, string> = {
+const talkFrames: Record<Step, string> = {
   think: '저는 1/○이 더 크다고 생각해요. 왜냐하면 ___ 때문이에요.',
   explore: '실험해 보니 나누는 수가 클수록 한 조각이 ___졌어요.',
   check: '분모가 작을수록 한 조각의 크기가 더 ___요.',
@@ -102,7 +105,7 @@ let sharedAudioCtx: AudioContext | undefined;
 let { unit: selectedUnitId, pair: customPair } = lessonFromAddress();
 let randomPairIdx = 0;
 let visualModel: VisualModel = 'bar';
-let phase: Phase = 'think';
+let phase: Phase = lessonFromAddress().asked ? 'think' : 'start';
 let soundEnabled = true;
 let ttsNote = '';
 let spoilerPreview = false;
@@ -118,6 +121,7 @@ let exploreTab: 'all' | 'core' | 'concept' | 'life' = 'core';
 let gamesOpen = false;
 let moreOpen = false;
 let teacherToolsOpen = false;
+let teacherToolsUsed = false;
 let fairCutAligned = false;
 let pinnedFlags: number[] = [];
 let exploreDenominator = 5;
@@ -152,13 +156,13 @@ let copyRequest = 0;
 let error = '';
 
 // ─── 헬퍼 ────────────────────────────────────────────────────────
-/** QR·공유 주소(?topic=2&pair=3-8)가 정한 이야기와 분수. 없거나 잘못 적혔으면 첫 이야기로 연다. */
-function lessonFromAddress(): { unit: string; pair: [number, number] | null } {
+/** QR·공유 주소(?topic=2&pair=3-8)가 정한 이야기와 분수. 잘못 적혔으면 첫 이야기로 연다. 아무것도 없으면(asked) 이야기부터 고른다. */
+function lessonFromAddress(): { unit: string; pair: [number, number] | null; asked: boolean } {
   const params = new URLSearchParams(window.location.search);
   const topic = /^(?:M0)?([123])$/.exec(params.get('topic') || params.get('unit') || '');
   const [a, b] = (params.get('pair') ?? '').split('-').map(Number);
   const valid = Number.isInteger(a) && Number.isInteger(b) && a >= DENOMINATOR_MIN && b <= DENOMINATOR_MAX && a < b;
-  return { unit: `M0${topic?.[1] ?? 1}`, pair: valid ? [a, b] : null };
+  return { unit: `M0${topic?.[1] ?? 1}`, pair: valid ? [a, b] : null, asked: ['topic', 'unit', 'pair'].some(key => params.has(key)) };
 }
 
 function currentUnit() {
@@ -189,19 +193,8 @@ function isBoardMode(): boolean {
 /** 수업 화면(넓은 배치·큰 글씨) 전환. 답과 진행 상태는 그대로 둔다. */
 function setBoardMode(on: boolean) {
   document.documentElement.toggleAttribute('data-board', on);
-  const btn = app.querySelector<HTMLButtonElement>('#board-toggle');
-  if (!btn) return;
-  btn.innerHTML = boardLabel(on);
-  btn.setAttribute('aria-pressed', String(on));
+  app.querySelector('#board-toggle')?.setAttribute('aria-pressed', String(on));
 }
-
-function boardLabel(on: boolean): string {
-  return on ? `${ICONS.unboard}<b>기본 화면</b>` : `${ICONS.board}<b>수업 화면</b>`;
-}
-
-const soundLabel = () => soundEnabled ? `${ICONS.sound}<b>효과음</b>` : `${ICONS.mute}<b>음소거</b>`;
-const scaleLabel = (large: boolean) => large ? `${ICONS.untext}<b>기본</b>` : `${ICONS.text}<b>큰글씨</b>`;
-const themeLabel = (dark: boolean) => dark ? ICONS.sun : ICONS.moon;
 
 function stopSpeech() {
   try {
@@ -299,20 +292,34 @@ function stopTalkCountdown() {
   talkFinished = false;
 }
 
-function resetSession(keepUnit = false, keepStamps = false, keepCustomPair = false) {
+/** 눈금 힌트를 켜고 끈다. 켠 그림이 화면 아래에 있으면 보이는 곳까지 내린다. */
+function toggleHint() {
+  spoilerPreview = !spoilerPreview;
+  render();
+  app.querySelector('.hint-pictures')?.scrollIntoView({ block: 'nearest' });
+}
+
+function closeQr() {
+  qrModalOpen = false;
+  copyStatus = 'idle';
+  copyRequest++;
+}
+
+function resetSession(keepUnit = false, keepStamps = false) {
   aiPanel?.dispose();
   stopSpeech();
   stopTalkCountdown();
-  if (!keepCustomPair) customPair = null;
+  phase = 'think';
   if (!keepUnit) {
     // 화면을 떠났다 돌아오면 답은 비우되, 문제는 QR·공유 주소가 정한 것으로 되돌린다
-    ({ unit: selectedUnitId, pair: customPair } = lessonFromAddress());
+    const asked = lessonFromAddress();
+    ({ unit: selectedUnitId, pair: customPair } = asked);
+    if (!asked.asked) phase = 'start';
     // 떠나기 전에 열어 둔 창(지울지 묻는 창, 설치 안내)이 남아 다른 문제로 바꾸지 않게 닫는다
     document.querySelectorAll<HTMLDialogElement>('dialog[open]').forEach(dialog => dialog.close());
   }
   if (!keepStamps) clearedUnits.clear();
   visualModel = 'bar';
-  phase = 'think';
   ttsNote = '';
   spoilerPreview = false;
   patternMode = false;
@@ -345,9 +352,7 @@ function resetSession(keepUnit = false, keepStamps = false, keepCustomPair = fal
   friendLetterChoice = '';
   bridgeChoice = '';
   pickedGroup = null;
-  qrModalOpen = false;
-  copyStatus = 'idle';
-  copyRequest++;
+  closeQr();
   classPollOpen = { first: false, again: false, transfer: false };
   pollBlind = false;
   if (!keepUnit) participantsRaw = '20';
@@ -362,18 +367,27 @@ function leaveStory(go: () => void) {
   void askDialog('거수 기록을 지울까요?', '지금까지 적은 인원이 모두 지워져요.', '지우고 계속하기').then(yes => { if (yes) go(); });
 }
 
+/** 이야기와 분수를 정해 1단계부터 새로 시작한다. 스탬프는 그대로 둔다. */
+function startStory(unit: string, pair: [number, number] | null) {
+  leaveStory(() => {
+    selectedUnitId = unit;
+    customPair = pair;
+    resetSession(true, true);
+    goToStep(1);
+  });
+}
+
 function snackName(): string {
   if (selectedUnitId === 'M01') return '초코바';
   if (selectedUnitId === 'M02') return '피자';
   return '색테이프';
 }
 
-function bar(denominator: number, undividedPreview = false, previewLocked = false, model = visualModel): string {
+function bar(denominator: number, undividedPreview = false, model = visualModel): string {
   return barFractionSvg(denominator, undividedPreview, {
     snackName: snackName(),
     patternMode,
     visualModel: model,
-    previewLocked,
   });
 }
 
@@ -381,7 +395,7 @@ function bar(denominator: number, undividedPreview = false, previewLocked = fals
 function renderTransferVisual(dA: number, dB: number): string {
   if (!myChoices.transfer) {
     return `<p class="visual-toolbar transfer-note">먼저 답을 고르면 조각 그림이 나와요!</p>
-    <div class="bar-pair">${bar(dA, true, true)}${bar(dB, true, true)}</div>`;
+    <div class="bar-pair">${bar(dA, true)}${bar(dB, true)}</div>`;
   }
   return `<div class="visual-toolbar" role="group" aria-label="분수 모양 바꾸기">
       <button type="button" data-action="toggle-model" class="secondary-btn visual-btn" aria-pressed="${visualModel === 'circle'}">${visualModel === 'circle' ? '막대 모양' : '원형 모양'}</button>
@@ -393,7 +407,7 @@ function renderTransferVisual(dA: number, dB: number): string {
 
 /** 처음 문제 그림. 답을 고른 뒤에 보여 준다. 2번에서 모양을 바꿔도 위쪽 높이가 달라지지 않게 늘 막대로 그린다. */
 function renderAgainVisual(dA: number, dB: number): string {
-  return myChoices.again ? `<div class="bar-pair again-visual">${bar(dA, false, false, 'bar')}${bar(dB, false, false, 'bar')}</div>` : '';
+  return myChoices.again ? `<div class="bar-pair again-visual">${bar(dA, false, 'bar')}${bar(dB, false, 'bar')}</div>` : '';
 }
 
 // ─── 선택지 및 피드백 렌더링 ────
@@ -420,7 +434,7 @@ function choiceLabel(choice: Choice | null, dA: number, dB: number): string {
 const pickedClass = (correct: boolean): string => correct ? 'solo-choice-selected choice-correct' : 'rule-card-wrong';
 const feedbackClass = (correct: boolean): string => correct ? 'feedback-correct' : 'feedback-hint';
 
-function renderChoiceButtons(poll: Poll, dA: number, dB: number): string {
+function renderChoiceButtons(poll: 'again' | 'transfer', dA: number, dB: number): string {
   const selected = myChoices[poll];
   const [leftD, rightD] = choiceOrder(dA, dB);
   const labels = [
@@ -429,9 +443,8 @@ function renderChoiceButtons(poll: Poll, dA: number, dB: number): string {
     'C. 크기가 같다',
     'D. 잘 모르겠다',
   ];
-  // 1단계는 답을 숨기므로 고른 표시만 한다. '잘 모르겠다'는 틀린 답이 아니어서 빨간색을 쓰지 않는다.
-  const cls = selected === null ? '' : poll === 'first' ? 'solo-choice-selected'
-    : selected === 'D' ? 'choice-unsure' : pickedClass(selected === correctChoiceForPoll(poll));
+  // '잘 모르겠다'는 틀린 답이 아니어서 빨간색을 쓰지 않는다.
+  const cls = selected === null ? '' : selected === 'D' ? 'choice-unsure' : pickedClass(selected === correctChoiceForPoll(poll));
   return `<div class="solo-choice-grid" role="group" aria-label="생각 선택 보기">
     ${CHOICES.map((ch, i) =>
       `<button type="button" data-pick-poll="${poll}" data-pick-choice="${ch}" class="solo-choice-btn ${selected === ch ? cls : ''}" aria-pressed="${selected === ch}">${labels[i]}</button>`
@@ -439,12 +452,9 @@ function renderChoiceButtons(poll: Poll, dA: number, dB: number): string {
   </div>`;
 }
 
-function renderInstantFeedback(poll: Poll, dA: number, dB: number): string {
+function renderInstantFeedback(poll: 'again' | 'transfer', dA: number, dB: number): string {
   const selected = myChoices[poll];
   if (!selected) return '';
-  if (poll === 'first') {
-    return `<p id="poll-note" class="solo-feedback-box" role="status">내 처음 생각: <strong>"${choiceLabel(selected, dA, dB)}"</strong> · 2단계에서 직접 확인해 볼까요?</p>`;
-  }
   const correctCh = correctChoiceForPoll(poll);
   if (selected === correctCh) {
     return `<p class="answer feedback-correct" role="status"><strong>정답이에요!</strong> 덜 나눈 <strong>1/${dA}</strong>이 <strong>1/${dB}</strong>보다 더 큽니다.</p>`;
@@ -524,7 +534,7 @@ function renderConfidencePicker(poll: 'first' | 'again'): string {
   const current = confidence[poll];
   const levels = (['low', 'mid', 'high'] as const).map(key => ({ key, label: CONFIDENCE_LABELS[key] }));
   return `<div class="confidence-picker" role="group" aria-label="내 생각 확신 온도계">
-    <span class="confidence-label">확신 온도:</span>
+    <span class="confidence-label">얼마나 확신하나요?</span>
     <div class="confidence-btns">
       ${levels.map(l => `<button type="button" data-conf-poll="${poll}" data-conf-level="${l.key}" class="secondary-btn conf-btn ${current === l.key ? 'solo-choice-selected' : ''}" aria-pressed="${current === l.key}">${l.label}</button>`).join('')}
     </div>
@@ -535,10 +545,11 @@ function currentShareUrl(): string {
   const base = `${window.location.origin}${window.location.pathname}`;
   const params = new URLSearchParams();
   const topicNum = selectedUnitId === 'M02' ? '2' : selectedUnitId === 'M03' ? '3' : '1';
-  params.set('topic', topicNum);
-  if (customPair) params.set('pair', `${customPair[0]}-${customPair[1]}`);
+  if (phase !== 'start') params.set('topic', topicNum);
+  if (customPair && phase !== 'start') params.set('pair', `${customPair[0]}-${customPair[1]}`);
   if (isLargeScale()) params.set('scale', 'large');
-  return `${base}?${params.toString()}`;
+  const query = String(params);
+  return query ? `${base}?${query}` : base;
 }
 
 function renderQrModalBox(): string {
@@ -575,7 +586,7 @@ function talkSummaryText(): string {
 }
 
 /** 질문 톡은 항상 보이고, 토론 벨·모둠 뽑기·거수 투표는 접히는 '선생님 도구' 한 곳에 모은다. */
-function renderTeacherTools(p: Phase, pollsHtml = ''): string {
+function renderTeacherTools(p: Step, pollsHtml = ''): string {
   const groupBadge = pickedGroup !== null
     ? `<span id="picked-group-badge" class="picked-group-badge" role="status">발표: <strong>${pickedGroup}모둠</strong>! · 말틀: <em>"${talkFrames[p]}"</em></span>`
     : '';
@@ -660,52 +671,67 @@ function renderOptionalClassPoll(poll: Poll, dA: number, dB: number): string {
 
 // ─── 4단계 화면별 본문 ───────────────────────────────────────────
 
-/** 1단계: 주제 탭 → 질문 → 막대 → 보기 → (답을 고르면) 확신·이유 → 모양·힌트 버튼 → 교사 도구. */
+/** 시작 화면: 이야기 하나를 누르면 바로 1단계 질문이 나온다. */
+function renderStartPhase(): string {
+  const tiles = TOPICS.map(({ id, title, denominators: { first: [a, b] } }) =>
+    `<button type="button" data-unit-id="${id}" class="story-tile">${UNIT_ICONS[id]}<strong>${title.split(' · ')[0]}</strong><span>1/${a}과 1/${b}${clearedUnits.has(id) ? ' <small class="unit-stamp-tag">✓ 완료</small>' : ''}</span></button>`
+  ).join('');
+  return `<div class="start-page">
+    <h2 tabindex="-1">어떤 이야기로 <span class="keep-together">생각해 볼까요?</span></h2>
+    <div class="story-tiles" role="group" aria-label="탐구할 분수 이야기 고르기">${tiles}</div>
+    <div class="start-foot">
+      <ol aria-label="수업 순서">${order.slice(1).map((p, i) => `<li><i>${i + 1}</i>${phaseLabels[p]}</li>`).join('')}</ol>
+      ${customPair ? `<button type="button" data-action="next" class="primary-next-btn">1/${customPair[0]}과 1/${customPair[1]} 이어서 하기</button>` : ''}
+      <button type="button" id="random-unit-btn" data-action="random-unit" class="secondary-btn">깜짝 분수 뽑기</button>
+    </div>
+  </div>`;
+}
+
+// 갈림길: 두 표지판에서 내려와 가운데에서 만나는 길. 칸에 맞춰 늘어나고 굵기는 lesson.css가 정한다.
+const LANES = ['M50 85V80Q50 60 40 48L25 0', 'M50 85V80Q50 60 60 48L75 0'];
+
+/** 1단계: 질문 → 친구의 고민 → 갈림길 보기 → (답을 고르면) 이유·확신·다음. 눈금 힌트와 선생님 도구는 메뉴에서 켰을 때만 나온다. */
 function renderThinkPhase(): string {
   const [firstA, firstB] = activeDenominators().first;
   const [leftD, rightD] = choiceOrder(firstA, firstB);
-  const story = storyDilemmas[selectedUnitId] ?? storyDilemmas.M01;
+  const picked = myChoices.first;
+  const asked = picked || reasonSelected;
+  const whole = `${snackName()} ${selectedUnitId === 'M02' ? '1판을' : '1개를'}`;
+  const pick = (ch: Choice, body: string, cls = '') =>
+    `<button type="button" data-pick-poll="first" data-pick-choice="${ch}" class="fork-btn ${cls}" aria-pressed="${picked === ch}"><b>${ch}</b>${body}<i class="ring"></i></button>`;
+  const sign = (ch: Choice, d: number) => pick(ch, `<strong>1/${d}</strong><span class="sharing"><svg viewBox="0 0 ${d * 20} 22" aria-hidden="true">${
+    Array.from({ length: d }, (_, i) => `<path transform="translate(${i * 20})" d="M10 1a4 4 0 1 1 0 8 4 4 0 0 1 0-8zM2.5 21v-3a7.5 7 0 0 1 15 0v3z"/>`).join('')
+  }</svg><span>똑같은 ${whole} <span class="keep-together">${d}명이 나눠요</span></span></span>`, 'sign');
+  const lanes = LANES.map((d, i) => `<path d="${d}"${picked === CHOICES[i] ? ' class="on"' : ''}/>`);
+  if (picked === 'A') lanes.reverse(); // 고른 길이 위에 온다
 
-  const unitCards = TOPICS.map(u => {
-    const active = !customPair && u.id === selectedUnitId;
-    const isCleared = clearedUnits.has(u.id);
-    const [name, pair] = [u.title.split(' · ')[0], u.denominators.first];
-    return `<button type="button" data-unit-id="${u.id}" class="unit-card-btn ${active ? 'unit-card-active' : ''}" aria-pressed="${active}">${UNIT_ICONS[u.id]}<strong>${name}<small>1/${pair[0]}과 1/${pair[1]}${isCleared ? ' <span class="unit-stamp-tag">✓ 완료</span>' : ''}</small></strong></button>`;
-  }).join('');
-
-  return `<div class="unit-card-bar" role="group" aria-label="탐구할 분수 이야기 고르기">${unitCards}<button type="button" id="random-unit-btn" data-action="random-unit" class="secondary-btn random-unit-pill ${customPair ? 'unit-card-active' : ''}" aria-pressed="${customPair !== null}">깜짝 분수${customPair ? ` <small>(1/${firstA}과 1/${firstB})</small>` : ''}</button></div>
-    <div class="step-card">
-      <div class="question-row"><h2 tabindex="-1">${thinkQuestion()}</h2><p class="unit-word">분자가 1인 분수를 <strong>단위분수</strong>라고 해요.</p></div>
-      <div class="think-grid"><div>
-      <div class="story-dilemma-card" role="region" aria-label="${story.badge}">
-        <span class="story-badge">${story.badge}</span>
-        <p class="question-lead"><strong>${storyLead()}</strong></p>
-        <button type="button" data-action="speak-story" class="secondary-btn tts-btn">읽어주기</button>
-        ${ttsNote ? `<p id="tts-status" class="tts-status" role="status">${ttsNote}</p>` : ''}
-      </div>
-      <div class="bar-pair">${bar(leftD, !spoilerPreview)}${bar(rightD, !spoilerPreview)}</div>
-      ${renderChoiceButtons('first', firstA, firstB)}
-      ${renderInstantFeedback('first', firstA, firstB)}
-      </div>
-      ${myChoices.first || reasonSelected ? `<div class="followup-zone followup-ready">
-        ${renderConfidencePicker('first')}
-        <div class="reason-section">
-          <h3>왜 그렇게 생각했나요?</h3>
-          <div class="actions reason-bubble-list">${reasonCards.map((label, i) => `<button type="button" data-reason="${i}" class="reason-bubble-btn" aria-label="${label}" aria-pressed="${reasonSelected === String(i)}"><span class="student-bubble">${reasonStudentBubbles[i]}</span></button>`).join('')}</div>
-          ${aiLinkedCardTitle ? `<p class="ai-linked-badge">AI 추천 연결: <strong>${aiLinkedCardTitle}</strong></p>` : ''}
-        </div>
-      </div>` : '<p class="followup-zone">답을 고르면 얼마나 확신하는지, 왜 그렇게 생각했는지 물어볼게요.</p>'}
-      <div class="visual-controls-bar">
-        <div class="visual-toolbar" role="group" aria-label="분수 모양 바꾸기"><button type="button" data-action="toggle-model" class="secondary-btn visual-btn" aria-pressed="${visualModel === 'circle'}">${visualModel === 'circle' ? '막대 모양' : '원형 모양'}</button></div>
-        <div class="spoiler-hint-row">
-          <button type="button" data-action="toggle-spoiler" class="secondary-btn" aria-pressed="${spoilerPreview}">${spoilerPreview ? '눈금 가리기' : '눈금 힌트'}</button>
-          <button type="button" data-action="toggle-pattern" class="secondary-btn" aria-pressed="${patternMode}">${patternMode ? '기본 색상' : '빗금 패턴'}</button>
-        </div>
-      </div>
-      </div>
-      ${renderTeacherTools('think', renderOptionalClassPoll('first', firstA, firstB))}
-      <div class="actions next-step-bar"><button type="button" data-action="next" class="primary-next-btn ${myChoices.first ? 'next-btn-ready' : ''}">직접 실험하러 가기 →</button></div>
-    </div>`;
+  return `<div class="think-page">
+    <h2 tabindex="-1">${thinkQuestion().replace(', ', ', <span class="keep-together">')}</span></h2>
+    <div class="story-dilemma-card">
+      <p class="question-lead"><span class="story-badge">${storyDilemmas[selectedUnitId].badge}</span> ${storyLead()}</p>
+      <button type="button" data-action="speak-story" class="secondary-btn tts-btn" aria-label="읽어주기" title="읽어주기">${ICONS.sound}</button>
+      ${ttsNote ? `<p id="tts-status" class="tts-status" role="status">${ttsNote}</p>` : ''}
+    </div>
+    <div class="fork" role="group" aria-label="생각 선택 보기">
+      ${sign('A', leftD)}${sign('B', rightD)}
+      <div class="road"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${lanes.join('')}</svg></div>
+      ${pick('C', '크기가 같다')}${pick('D', '잘 모르겠다')}
+      <p class="unit-word">분자가 1인 분수를 <strong>단위분수</strong>라고 해요.</p>
+    </div>
+    ${spoilerPreview ? `<div class="hint-pictures"><div class="bar-pair">${bar(leftD)}${bar(rightD)}</div>
+      <div class="visual-toolbar" role="group" aria-label="그림 모양 바꾸기">
+        <button type="button" data-action="toggle-model" class="secondary-btn visual-btn" aria-pressed="${visualModel === 'circle'}">${visualModel === 'circle' ? '막대 모양' : '원형 모양'}</button>
+        <button type="button" data-action="toggle-pattern" class="secondary-btn visual-btn" aria-pressed="${patternMode}">${patternMode ? '기본 색상' : '빗금 패턴'}</button>
+      </div></div>` : ''}
+    ${asked || teacherToolsUsed ? `<div class="after">${asked ? `<div class="followup-zone">
+        <h3>왜 그렇게 생각했나요?</h3>
+        <div class="reason-bubble-list">${reasonCards.map((label, i) => `<button type="button" data-reason="${i}" class="reason-bubble-btn" aria-label="${label}" aria-pressed="${reasonSelected === String(i)}"><span class="student-bubble">${reasonStudentBubbles[i]}</span></button>`).join('')}</div>
+        ${aiLinkedCardTitle ? `<p class="ai-linked-badge">AI 추천 연결: <strong>${aiLinkedCardTitle}</strong></p>` : ''}
+      </div>${renderConfidencePicker('first')}` : ''}
+      <div class="next-step-bar"><button type="button" data-action="next" class="primary-next-btn">직접 실험하러 가기 →</button></div>
+    </div>` : ''}
+    ${teacherToolsUsed ? renderTeacherTools('think', renderOptionalClassPoll('first', firstA, firstB)) : ''}
+  </div>`;
 }
 
 /** 실험 2에서 나누는 사람 수. 학생이 바꾸기 전에는 위쪽 막대와 같게 두어, 실험하기 전에 비교의 답이 보이지 않는다. */
@@ -1223,6 +1249,7 @@ function renderResultPhase(): string {
 
 function body(): string {
   switch (phase) {
+    case 'start': return renderStartPhase();
     case 'think': return renderThinkPhase();
     case 'explore': return renderExplorePhase();
     case 'check': return renderCheckPhase();
@@ -1230,41 +1257,56 @@ function body(): string {
   }
 }
 
-// ─── 상단 초슬림 헤더 및 4단계 진행 바 ────────────────────────────
+// ─── 위쪽 줄: 이야기로 돌아가기 · 4단계 · 메뉴 ────────────────────
+
+const menuItem = (icon: keyof typeof ICONS, label: string, attrs: string, on?: boolean): string =>
+  `<button type="button" ${attrs}${on === undefined ? '' : ` aria-pressed="${on}"`}>${ICONS[icon]}<b>${label}</b></button>`;
+
+/** 자주 쓰지 않는 단추는 모두 메뉴에 모은다. 켜고 끄는 것은 단추 이름은 그대로 두고 켜짐 표시만 바뀐다. */
+function renderMenu(): string {
+  return `<details class="menu"><summary id="menu-btn">메뉴</summary>
+    <div class="menu-panel">
+      <p>화면</p>
+      ${menuItem('text', '글씨 크게', 'id="scale-toggle"', isLargeScale())}
+      ${menuItem('moon', '어두운 화면', 'id="theme-toggle"', isDarkTheme())}
+      ${menuItem('board', '수업 화면', 'id="board-toggle"', isBoardMode())}
+      <p>수업</p>
+      ${phase === 'start' ? '' : menuItem('tools', '선생님 도구', 'data-action="open-tools"')}
+      ${phase === 'think' ? menuItem('hint', '눈금 힌트', 'data-action="toggle-spoiler"', spoilerPreview) : ''}
+      ${menuItem('qr', 'QR 보여 주기', 'id="qr-share-btn" data-action="toggle-qr-modal"')}
+      ${menuItem('sound', '효과음', 'id="sound-toggle"', soundEnabled)}
+      ${installHidden() ? '' : menuItem('install', '앱 설치', 'data-action="ys-install"')}
+    </div>
+  </details>`;
+}
 
 function renderPageHeader(): string {
-  const dark = isDarkTheme();
-  const large = isLargeScale();
-  return `<header class="slim-header">
-    <div class="header-brand">
-      <h1>${LOGO}생각의 갈림길</h1>
-    </div>
-    <div class="ys-top">
-      ${installHidden() ? '' : `<button type="button" class="scale-toggle ys-chip" data-action="ys-install" aria-label="앱 설치" title="앱 설치">${ICONS.install}</button>`}
-      <button type="button" id="qr-share-btn" class="scale-toggle ys-chip" data-action="toggle-qr-modal" aria-label="수업 QR 코드로 접속" aria-pressed="${qrModalOpen}">${ICONS.qr}<b>QR</b></button>
-    </div>
-    <div class="header-controls">
-      <button id="sound-toggle" class="scale-toggle" aria-label="효과음 전환" aria-pressed="${soundEnabled}" type="button">${soundLabel()}</button>
-      <button id="board-toggle" class="board-toggle" aria-label="수업 화면(전체 화면) 전환" aria-pressed="${isBoardMode()}" type="button">${boardLabel(isBoardMode())}</button>
-      <button id="scale-toggle" class="scale-toggle" aria-label="큰 글씨 모드 전환" aria-pressed="${large}" type="button">${scaleLabel(large)}</button>
-      <button id="theme-toggle" class="theme-toggle" aria-label="다크 모드 전환" aria-pressed="${dark}" type="button">${themeLabel(dark)}</button>
-    </div>
+  const now = order.indexOf(phase);
+  const steps = order.slice(1).map((p, i) => {
+    const at = i + 1;
+    const label = at === now ? `${at} ${phaseLabels[p]}` : String(at);
+    return `<button type="button" class="step-pill ${at < now ? 'done' : at === now ? 'current' : ''}" data-step-index="${i}" aria-current="${at === now ? 'step' : 'false'}" aria-label="${at}단계 ${phaseLabels[p]}" title="${phaseLabels[p]}"><span>${label}</span></button>`;
+  }).join('');
+  return `<header data-at="${now}">
+    <h1>${LOGO}생각의 갈림길</h1>
+    ${now ? `<button type="button" class="home-btn" data-action="home"><i>← </i><span>다른 </span>이야기</button><nav aria-label="탐구 4단계 진행">${steps}</nav>` : ''}
+    ${renderMenu()}
   </header>`;
 }
 
-function renderProgressNav(): string {
-  const currentIndex = order.indexOf(phase);
-  return `<nav aria-label="탐구 4단계 진행">
-    <div class="step-indicator" role="list">
-      ${order.map((p, i) => {
-        const isDone = i < currentIndex;
-        const isCurrent = i === currentIndex;
-        const cls = isDone ? 'step-pill done' : isCurrent ? 'step-pill current' : 'step-pill';
-        return `<button type="button" class="${cls}" data-step-index="${i}" aria-current="${isCurrent ? 'step' : 'false'}"><i>${i + 1}</i> ${phaseLabels[p]}</button>`;
-      }).join('')}
-    </div>
-  </nav>`;
+/** 메뉴 밖을 누르거나 초점이 밖으로 나가면 메뉴를 접는다. */
+function closeMenu(event?: Event) {
+  const menu = app.querySelector<HTMLDetailsElement>('.menu[open]');
+  if (!menu || (event && menu.contains(event.target as Node))) return;
+  const el = document.activeElement as HTMLElement | null;
+  // 접힌 단추에 초점이 남으면 스페이스가 그 단추를 다시 누른다. 키보드로 쓰던 중이면 메뉴 단추로 보낸다.
+  if (menu.contains(el)) {
+    if (el!.matches(':focus-visible')) menu.querySelector('summary')!.focus();
+    else el!.blur();
+  }
+  menu.open = false;
 }
+for (const type of ['click', 'focusin']) document.addEventListener(type, closeMenu);
 
 /** 키보드로 조작 중인 요소를 다시 그린 화면에서 찾기 위한 선택자. 마우스·터치 조작이면 빈 문자열. */
 function keyboardFocusSelector(): string {
@@ -1279,7 +1321,8 @@ function keyboardFocusSelector(): string {
 
 /** 다시 그린 뒤 키보드 위치 복원. 버튼이 사라졌거나 비활성이면 가까운 버튼, 없으면 단계 제목으로 보낸다. */
 function restoreKeyboardFocus(selector: string) {
-  const el = app.querySelector<HTMLElement>(selector);
+  let el = app.querySelector<HTMLElement>(selector);
+  el = el?.closest('.menu')?.querySelector('summary') ?? el; // 메뉴는 다시 그리면 접히므로 메뉴 단추로 보낸다
   const target = el?.matches(':disabled') ? el.parentElement?.querySelector<HTMLElement>('button:enabled') : el;
   (target ?? app.querySelector<HTMLElement>('#step h2'))?.focus({ preventScroll: Boolean(target) });
 }
@@ -1330,16 +1373,19 @@ function goToStep(idx: number) {
   if (!order[idx]) return;
   stopSpeech();
   stopTalkCountdown();
+  if (!idx || phase === 'start') closeQr(); // 첫 화면과 이야기 화면은 QR 주소가 다르다
   phase = order[idx];
   error = '';
   render(true);
+  window.scrollTo?.({ top: 0 });
 }
 
 // ─── 기기의 '뒤로'로 이전 단계 가기 ───────────────────────────────
-// 브라우저 기록을 단계와 맞춰 쌓는다. 3단계라면 1→2→3이 쌓여 있어 '뒤로'가 늘 바로 앞 단계로 가고, 1단계에서만 앱을 나간다.
+// 브라우저 기록을 단계와 맞춰 쌓는다. 3단계라면 이야기 고르기→1→2→3이 쌓여 있어 '뒤로'가 늘 바로 앞 화면으로 가고,
+// 이야기 고르기에서만 앱을 나간다. QR로 1단계부터 열었어도 앞에 이야기 고르기를 쌓아 둔다.
 // 기록에는 단계 번호만 남기고 답은 남기지 않는다. 주소도 바꾸지 않는다.
 const STEP_KEY = 'thinking-step';
-// 기록을 옮기는 중이거나 나가는 중. 2~4단계에서 새로고침했으면 다 열린 뒤에 1단계로 맞춘다.
+// 기록을 옮기는 중이거나 나가는 중. 새로고침했으면 다 열린 뒤에 처음 화면으로 맞춘다.
 // 새로 열었을 때는 바로 쌓는다. 인터넷이 느리면 다 열리기 전에도 단계를 옮길 수 있다.
 let historyBusy = !!history.state;
 
@@ -1363,7 +1409,6 @@ function render(focus = false) {
   const currentLabel = phaseLabels[phase];
   app.innerHTML = [
     renderPageHeader(),
-    renderProgressNav(),
     renderQrModalBox(),
     `<section id="step" role="region" aria-label="${currentLabel}">${body()}<p id="error" role="alert">${error}</p></section>`,
     `<div id="step-announce" class="sr-only" aria-live="assertive" role="status"></div>`,
@@ -1377,7 +1422,7 @@ function render(focus = false) {
   if (focus) {
     app.querySelector<HTMLElement>('#step h2')?.focus();
     const announce = app.querySelector('#step-announce');
-    if (announce) announce.textContent = `${phaseLabels[phase]} 단계로 이동했습니다.`;
+    if (announce) announce.textContent = `${phaseLabels[phase]} 화면으로 이동했습니다.`;
   } else if (focusSelector) {
     restoreKeyboardFocus(focusSelector);
   }
@@ -1407,7 +1452,10 @@ function updateClassPollStatusesDOM() {
 /** 접는 칸의 열림 상태를 기억해 다시 그릴 때 그대로 둔다. */
 function rememberFold(details: HTMLElement, open: boolean) {
   const { fold, pollDetails } = details.dataset;
-  if (fold === 'tools') teacherToolsOpen = open;
+  if (fold === 'tools') {
+    teacherToolsOpen = open;
+    teacherToolsUsed ||= open; // 한 번 쓰면 1단계에도 둔다
+  }
   else if (fold === 'more') moreOpen = open;
   else if (fold) gamesOpen = open;
   else if (pollDetails) classPollOpen[pollDetails as Poll] = open;
@@ -1459,6 +1507,8 @@ window.addEventListener('keydown', event => {
     return;
   }
 
+  if (event.key === 'Escape') return closeMenu();
+
   const idx = order.indexOf(phase);
 
   if (!event.altKey && !event.ctrlKey && !event.metaKey) {
@@ -1468,10 +1518,7 @@ window.addEventListener('keydown', event => {
         const targetPoll: Poll = phase === 'think' ? 'first' : inTransfer ? 'transfer' : 'again';
         const ch = CHOICES[Number(event.key) - 1];
         if (ch) {
-          myChoices[targetPoll] = ch;
-          error = '';
-          playSound(targetPoll !== 'first' && ch === correctChoiceForPoll(targetPoll) ? 'correct' : 'click');
-          render();
+          pickChoice(targetPoll, ch);
         }
       }
       return;
@@ -1488,7 +1535,7 @@ window.addEventListener('keydown', event => {
     }
     if (event.key === ' ' && (activeTag === 'BODY' || activeTag === 'MAIN' || activeTag === 'H2')) {
       event.preventDefault();
-      if (phase === 'think') spoilerPreview = !spoilerPreview;
+      if (phase === 'think') toggleHint();
       else if (phase === 'explore') showOverlap = !showOverlap;
       else if (phase === 'result') notebookBlankRevealed = !notebookBlankRevealed;
       playSound('click');
@@ -1508,10 +1555,22 @@ window.addEventListener('keydown', event => {
   }
 });
 
+function pickChoice(poll: Poll, ch: Choice) {
+  const asked = app.querySelector('.followup-zone');
+  myChoices[poll] = ch;
+  error = '';
+  playSound(poll !== 'first' && ch === correctChoiceForPoll(poll) ? 'correct' : 'click');
+  render();
+  if (poll !== 'first') return;
+  // 처음 고르면 아래에 묻는 칸이 생긴다. 화면 밖이면 보이는 곳까지만 내리고, 화면을 못 보는 학생에게는 말로 알린다.
+  if (!asked) app.querySelector(innerWidth < 700 ? '[data-reason]' : '.after')!.scrollIntoView({ block: 'nearest' });
+  app.querySelector('#step-announce')!.textContent = `${ch}를 골랐어요. 왜 그렇게 생각했나요?`;
+}
+
 // '다음'을 톡톡 두 번 누르면 두 번째 누름이 바뀐 화면의 같은 자리에 들어간다.
-// 앞의 누름으로 단계나 창이 바뀌었고, 같은 자리를 0.6초 안에 이어서 누른 것만 무시한다.
+// 앞의 누름으로 단계·창·메뉴가 바뀌었고, 같은 자리를 0.6초 안에 이어서 누른 것만 무시한다.
 // 브라우저가 세는 횟수(detail)는 아이패드나 터치를 마우스로 보내는 칠판에서 늘지 않아 시간과 자리로 본다.
-const screenKey = (): string => `${phase} ${document.querySelector('dialog[open]')?.id}`;
+const screenKey = (): string => phase + ['dialog[open]', '.menu[open]', '.after'].filter(s => document.querySelector(s));
 let lastTap = { screen: '', at: 0, x: 0, y: 0 };
 function skipRepeatedTap(event: MouseEvent) {
   if (event.detail === 0) return; // 키보드로 누른 것
@@ -1521,6 +1580,7 @@ function skipRepeatedTap(event: MouseEvent) {
     event.stopPropagation();
     lastTap.at = at;
   } else if (event.type === 'click') {
+    closeMenu(event); // 열린 메뉴의 바깥을 눌렀으면 접힌 뒤의 화면을 적는다
     lastTap = { screen: screenKey(), at, x, y };
   }
 }
@@ -1550,12 +1610,6 @@ app.addEventListener('click', async event => {
   const svgActionEl = targetEl.closest<SVGElement>('[data-svg-action]');
   if (svgActionEl && svgActionEl.dataset.svgAction) {
     const svgAct = svgActionEl.dataset.svgAction;
-    if (svgAct === 'toggle-spoiler') {
-      spoilerPreview = !spoilerPreview;
-      playSound('click');
-      render();
-      return;
-    }
     if (svgAct === 'toggle-fair-cut') {
       fairCutAligned = !fairCutAligned;
       playSound(fairCutAligned ? 'correct' : 'click');
@@ -1567,15 +1621,15 @@ app.addEventListener('click', async event => {
   const button = targetEl.closest<HTMLButtonElement>('button');
   if (!button) return;
 
-  // 효과음 토글, 다크 모드 & 큰 글씨 모드
+  // 효과음·어두운 화면·큰 글씨·수업 화면
+  const press = (on: boolean) => button.setAttribute('aria-pressed', String(on));
   if (button.id === 'sound-toggle') {
     soundEnabled = !soundEnabled;
     if (!soundEnabled) {
       stopSpeech();
       stopSounds();
     }
-    button.innerHTML = soundLabel();
-    button.setAttribute('aria-pressed', String(soundEnabled));
+    press(soundEnabled);
     if (soundEnabled) playSound('click');
     saveSetting({ sound: soundEnabled });
     return;
@@ -1584,8 +1638,7 @@ app.addEventListener('click', async event => {
   if (button.id === 'theme-toggle') {
     const nextTheme = isDarkTheme() ? 'light' : 'dark';
     document.documentElement.setAttribute('data-theme', nextTheme);
-    button.innerHTML = themeLabel(nextTheme === 'dark');
-    button.setAttribute('aria-pressed', String(nextTheme === 'dark'));
+    press(nextTheme === 'dark');
     saveSetting({ theme: nextTheme });
     return;
   }
@@ -1593,6 +1646,7 @@ app.addEventListener('click', async event => {
   if (button.id === 'board-toggle') {
     const on = !isBoardMode();
     setBoardMode(on);
+    closeMenu();
     try {
       if (on) await document.documentElement.requestFullscreen?.();
       else if (document.fullscreenElement) await document.exitFullscreen();
@@ -1605,8 +1659,7 @@ app.addEventListener('click', async event => {
   if (button.id === 'scale-toggle') {
     const nextScale = isLargeScale() ? 'normal' : 'large';
     document.documentElement.setAttribute('data-scale', nextScale);
-    button.innerHTML = scaleLabel(nextScale === 'large');
-    button.setAttribute('aria-pressed', String(nextScale === 'large'));
+    press(nextScale === 'large');
     saveSetting({ scale: nextScale });
     return;
   }
@@ -1624,7 +1677,7 @@ app.addEventListener('click', async event => {
 
   // 상단 4단계 탭 직접 클릭 이동
   if (button.dataset.stepIndex !== undefined) {
-    goToStep(Number(button.dataset.stepIndex));
+    goToStep(Number(button.dataset.stepIndex) + 1);
     return;
   }
 
@@ -1678,14 +1731,11 @@ app.addEventListener('click', async event => {
     return;
   }
 
-  // 1단계 단원 카드 1클릭 전환 (스탬프는 유지). 이미 고른 카드를 다시 누르면 그대로 둔다.
+  // 시작 화면에서 이야기 고르기. 하던 이야기를 다시 누르면 고른 답을 그대로 두고 이어서 한다.
   const unitId = button.dataset.unitId;
   if (unitId) {
-    if (unitId === selectedUnitId && !customPair) return;
-    leaveStory(() => {
-      selectedUnitId = unitId;
-      resetSession(true, true);
-    });
+    if (unitId === selectedUnitId && !customPair) goToStep(1);
+    else startStory(unitId, null);
     return;
   }
 
@@ -1790,12 +1840,7 @@ app.addEventListener('click', async event => {
 
   // 4지선다 보기 1클릭 선택
   if (button.dataset.pickPoll && button.dataset.pickChoice) {
-    const poll = button.dataset.pickPoll as Poll;
-    const ch = button.dataset.pickChoice as Choice;
-    myChoices[poll] = ch;
-    error = '';
-    playSound(poll !== 'first' && ch === correctChoiceForPoll(poll) ? 'correct' : 'click');
-    render();
+    pickChoice(button.dataset.pickPoll as Poll, button.dataset.pickChoice as Choice);
     return;
   }
 
@@ -1811,16 +1856,17 @@ app.addEventListener('click', async event => {
   const action = button.dataset.action;
 
   if (action === 'random-unit') {
-    leaveStory(() => {
-      const pair = RANDOM_PAIR_POOL[randomPairIdx % RANDOM_PAIR_POOL.length];
-      randomPairIdx++;
-      resetSession(true, true);
-      customPair = pair;
-      exploreDenominator = pair[1];
-      playSound('click');
-      render();
-    });
+    playSound('click');
+    startStory(selectedUnitId, RANDOM_PAIR_POOL[randomPairIdx++ % RANDOM_PAIR_POOL.length] as [number, number]);
+  } else if (action === 'home') {
+    goToStep(0);
+  } else if (action === 'open-tools') {
+    teacherToolsOpen = teacherToolsUsed = true;
+    render();
+    app.querySelector<HTMLElement>('[data-fold-title="tools"]')!.focus({ preventScroll: true });
+    app.querySelector('.teacher-tools')!.scrollIntoView({ block: 'nearest' });
   } else if (action === 'ys-install') {
+    closeMenu();
     void openInstall(currentShareUrl());
   } else if (action === 'toggle-qr-modal' || action === 'close-qr') {
     qrModalOpen = !qrModalOpen;
@@ -1873,8 +1919,7 @@ app.addEventListener('click', async event => {
     visualModel = visualModel === 'circle' ? 'bar' : 'circle';
     render();
   } else if (action === 'toggle-spoiler') {
-    spoilerPreview = !spoilerPreview;
-    render();
+    toggleHint();
   } else if (action === 'toggle-pattern') {
     patternMode = !patternMode;
     playSound('click');
@@ -2029,19 +2074,12 @@ app.addEventListener('click', async event => {
   } else if (action === 'next' || action === 'back') {
     goToStep(order.indexOf(phase) + (action === 'next' ? 1 : -1));
   } else if (action === 'next-unit') {
-    leaveStory(() => {
-      selectedUnitId = button.dataset.nextUnitId || 'M02';
-      resetSession(true, true);
-      window.scrollTo?.({ top: 0 });
-    });
+    startStory(button.dataset.nextUnitId || 'M02', null);
   } else if (action === 'print-summary') {
     window.print();
   } else if (action === 'restart') {
     // 지금 이야기만 처음부터. 스탬프와 깜짝 분수(QR로 받은 분수)는 그대로 둔다.
-    leaveStory(() => {
-      resetSession(true, true, true);
-      window.scrollTo?.({ top: 0 });
-    });
+    startStory(selectedUnitId, customPair);
   }
 });
 
@@ -2065,7 +2103,7 @@ window.addEventListener('pagehide', () => {
   stopSounds();
   resetSession();
 });
-// 처음 열 때도 온다. 새로고침하면 화면은 1단계로 돌아가므로 기록도 1단계로 맞춘다.
+// 처음 열 때도 온다. 새로고침하면 화면은 처음으로 돌아가므로 기록도 맞춘다.
 window.addEventListener('pageshow', event => {
   historyBusy = false;
   if (!event.persisted) return syncHistory();

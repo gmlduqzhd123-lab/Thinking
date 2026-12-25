@@ -123,11 +123,25 @@ try {
 
     let lessonHScroll = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
 
+    // 첫 화면(이야기 고르기)에서도 넘치거나 작은 버튼이 없어야 한다
+    const buttonSizes = () => page.$$eval('button, summary', buttons =>
+      buttons.map(b => {
+        const rect = b.getBoundingClientRect();
+        return { text: b.textContent?.trim().slice(0, 20), w: rect.width, h: rect.height };
+      })
+    );
+    const lessonButtons = await buttonSizes();
+    await page.click('[data-unit-id="M02"]');
+    lessonHScroll ||= await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
+
     // 4단계 스텝 알약 탭 확인
     const stepPills = await page.$$('.step-pill');
     console.log(`  스텝 인디케이터: ${stepPills.length}개 ${stepPills.length === 4 ? '✅' : '⚠️'}`);
 
-    // 1단계: 피자 모형 전환 및 1클릭 보기 선택 + 말풍선 이유 선택
+    // 1단계: 메뉴의 눈금 힌트로 막대·원 그림을 켜 보고, 1클릭 보기 선택 + 말풍선 이유 선택
+    await page.click('#menu-btn');
+    lessonButtons.push(...await buttonSizes());
+    await page.click('[data-action="toggle-spoiler"]');
     await page.click('button[data-action="toggle-model"]');
     const circleFits = await page.evaluate(() => {
       const svgs = document.querySelectorAll('figure.fraction svg');
@@ -141,16 +155,11 @@ try {
       const svgs = document.querySelectorAll('figure.fraction svg');
       return Array.from(svgs).every(svg => svg.getBoundingClientRect().right <= window.innerWidth + 5);
     });
-    const svgFits = circleFits && barFits;
+    const svgFits = circleFits && barFits && fractionSvgs.length === 2;
     console.log(`  SVG 뷰포트 내 (막대·원형): ${svgFits ? '✅' : '❌ 넘침'}`);
 
     // 터치 타겟 (1단계 버튼)
-    const lessonButtons = await page.$$eval('button', buttons =>
-      buttons.map(b => {
-        const rect = b.getBoundingClientRect();
-        return { text: b.textContent?.trim().slice(0, 20), w: rect.width, h: rect.height };
-      })
-    );
+    lessonButtons.push(...await buttonSizes());
     // 높이 0은 이 화면 크기에서 숨긴 버튼(휴대폰의 수업 화면 버튼)이라 터치 대상이 아니다.
     const lessonSmallButtons = lessonButtons.filter(b => b.h > 0 && b.h < 44);
     console.log(`  수업 버튼: ${lessonButtons.length}개, 높이 44px 미달: ${lessonSmallButtons.length}`);

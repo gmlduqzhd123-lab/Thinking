@@ -7,13 +7,11 @@ export const ICONS = {
   install: line('M12 4v11m-4-4 4 4 4-4M5 20h14'),
   qr: line('M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM19 14v2M14 19h2M19 19h1v1'),
   sound: line('M4 9h4l5-4v14l-5-4H4zM16.5 9a4 4 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11'),
-  mute: line('M4 9h4l5-4v14l-5-4H4zM17 9.5l5 5M22 9.5l-5 5'),
   board: line('M3 5h18v12H3zM8 21h8M12 17v4'),
-  unboard: line('M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5'),
   text: line('M3 19 9 5l6 14M5 14.5h8M19 9v8M15 13h8'),
-  untext: line('M3 19 9 5l6 14M5 14.5h8M16 13h7'),
+  tools: line('M4 7h9M17 7h3M4 17h3M11 17h9M15 4.5v5M9 14.5v5'),
+  hint: line('M4 8h16v8H4zM9.3 8v8M14.7 8v8'),
   moon: line('M20 14A8 8 0 0 1 10 4a8 8 0 1 0 10 10z'),
-  sun: line('M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.4 1.4M17.6 17.6 19 19M19 5l-1.4 1.4M6.4 17.6 5 19'),
 };
 
 const unit = (body: string) => `<svg viewBox="0 0 48 48" aria-hidden="true">${body}</svg>`;
