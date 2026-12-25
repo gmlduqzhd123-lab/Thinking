@@ -970,6 +970,60 @@ async function testChocolateCells(browser) {
   log('실험 7: 판초콜릿 그림에서 12칸이 보이고 칠한 칸이 4칸·3칸', bad.length === 0, bad.join(' / '));
 }
 
+// 칠판의 원·컵 그림: 화면 높이의 17% 이상으로 크고, 큰 칠판에서는 스크롤 없이 들어오며, 그림이 위아래 버튼을 덮지 않는다
+async function testBoardPictures(browser) {
+  const bad = [];
+  const seen = [];
+  await Promise.all([[1024, 768], [1366, 768], [1920, 1080], [3840, 2160]].map(async ([width, height]) => {
+    const page = await browser.newPage({ viewport: { width, height } });
+    page.on('pageerror', e => bad.push(e.message));
+    page.setDefaultTimeout(5000);
+    const name = `${width}×${height}`;
+    const look = async (where, count = 2) => {
+      const r = await page.evaluate(() => {
+        const shapes = [...document.querySelectorAll('.fraction-circle, .fraction-cup')].map(f => ({
+          shape: f.querySelector('.bar-track, circle').getBoundingClientRect(),
+          caption: f.querySelector('figcaption').getBoundingClientRect(),
+        }));
+        const overlap = (a, b) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
+        const controls = [...document.querySelectorAll('#step button')].filter(b => b.checkVisibility()).map(b => b.getBoundingClientRect());
+        return {
+          size: shapes.map(({ shape }) => Math.round(shape.height)),
+          touching: shapes.filter(({ shape, caption }) => overlap(shape, caption) || controls.some(c => overlap(shape, c) || overlap(caption, c))).length,
+          over: Math.max(document.documentElement.scrollHeight - innerHeight, 0),
+          wide: Math.max(document.documentElement.scrollWidth - innerWidth, 0),
+        };
+      });
+      if (width === 1920) seen.push(`${where} ${r.size[0]}px`);
+      if (r.size.length !== count || r.size.some(h => h < height * 0.17) || r.touching || r.wide || (width >= 1920 && r.over)) bad.push(`${name} ${where} ${JSON.stringify(r)}`);
+    };
+    try {
+      await page.goto(`${BASE}lesson.html?topic=2`, { waitUntil: 'domcontentloaded' });
+      await page.click('#board-toggle');
+      await page.click('#step [data-action="toggle-model"]');
+      await page.click('[data-pick-poll="first"][data-pick-choice="A"]');
+      await look('1단계 원');
+      await page.click('[data-step-index="1"]');
+      await page.click('#step [data-action="more"]');
+      await look('2단계 원');
+      await page.click('[data-step-index="2"]');
+      await page.click('[data-pick-poll="transfer"][data-pick-choice="A"]');
+      await look('3단계 원');
+      await page.click('#step [data-action="toggle-cup"]');
+      await look('3단계 컵');
+      await page.click('#step [data-action="toggle-model"]');
+      await look('컵에서 원으로');
+      await page.click('#board-toggle');
+      const normal = await page.locator('.fraction-circle svg').first().evaluate(e => e.getBoundingClientRect().height);
+      if (normal > 156) bad.push(`${name} 기본 화면 그림이 달라짐 ${normal}px`);
+    } catch (e) {
+      bad.push(`${name} ${e.message.split('\n')[0]}`);
+    }
+    await page.close();
+  }));
+  log('칠판 원·컵 그림: 크게 보이고, 큰 칠판은 스크롤 없이 들어오며, 버튼을 덮지 않음(화면 4가지)', bad.length === 0, bad.join(' / ') || seen.join(', '));
+}
+
 /** 짝 토론이 끝나면 떠드는 교실에서도 들리게 크고 긴 종이 울린다. 앱이 만든 소리를 그대로 그려서 크기와 길이를 잰다. */
 async function testTalkBell(browser) {
   const page = await browser.newPage({ viewport: { width: 1180, height: 820 } });
@@ -2145,6 +2199,7 @@ try {
   await testExploreHidesAnswer(browser);
   await testChocolateCells(browser);
   await testTalkBell(browser);
+  await testBoardPictures(browser);
   await testResultFold(browser);
   await testStackedFractions(browser);
   await testPlainWords(browser);

@@ -1742,6 +1742,28 @@ span.stamp-item { color: var(--lesson-text-muted); }
     grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
     gap: 1rem;
   }
+  /* 원과 컵은 화면 높이에 맞춰 키우고, 그림 둘레의 빈 곳만큼 당겨 설명을 바로 붙인다. */
+  :root[data-board] :is(.fraction-circle, .fraction-cup) {
+    display: flex;
+    flex-flow: column;
+    flex-basis: 40%;
+    align-items: center;
+    justify-content: center;
+    gap: 0.2rem 1rem;
+  }
+  :root[data-board] :is(.fraction-circle, .fraction-cup) svg {
+    flex: none;
+    width: auto;
+    height: max(155px, 25vh);
+    max-height: none;
+    margin: -3vh;
+    /* 당긴 빈 둘레가 위아래 버튼을 덮어 눌리지 않게 되는 것을 막는다. */
+    pointer-events: none;
+  }
+  :root[data-board] .fraction-cup svg { margin: -2vh -5vh; }
+  :root[data-board] :is(.fraction-circle, .fraction-cup) figcaption { line-height: 1.75; text-align: center; text-wrap: balance; }
+  :root[data-board] :is(#explore-discovery-2, .check-subcard) .answer { margin-block: 0.3rem; }
+  :root[data-board] #explore-cmp-badge { margin-bottom: 0; }
   :root[data-board] .solo-choice-btn { font-size: 1.2rem; }
   :root[data-board] .solo-choice-grid { grid-template-columns: 1fr 1fr; }
 }
@@ -1781,6 +1803,12 @@ span.stamp-item { color: var(--lesson-text-muted); }
   .again-visual figcaption .frac { margin-block: 0.06em; }
 }
 
+/* 폭이 넉넉한 칠판은 원과 컵의 설명을 옆에 두어, 그림을 키우고도 한 화면에 들어오게 한다. */
+@media screen and (min-width: 1200px) {
+  :root[data-board] :is(.fraction-circle, .fraction-cup) { flex-flow: row; }
+  :root[data-board] :is(.fraction-circle, .fraction-cup) figcaption { text-align: start; }
+}
+
 /* 큰 칠판의 2·3단계는 설명을 막대 오른쪽에 붙여, 위아래로 놓고도 한 화면에 들어오게 한다. */
 @media screen and (min-width: 1600px) {
   :root[data-board] :is(.experiment-box, .check-subcard) .bar-pair { row-gap: 0; }
@@ -1792,7 +1820,6 @@ span.stamp-item { color: var(--lesson-text-muted); }
     margin-block: 0;
   }
   :root[data-board] .fraction-numberline svg { height: 5.1em; margin-block: 0; }
-  :root[data-board] .check-subcard .answer { margin-block: 0.3rem; }
 }
 
 /* 낮은 칠판의 1단계는 보기가 화면 밖으로 밀리지 않게 자르기 전 막대를 나란히 둔다. */
