@@ -292,7 +292,7 @@ ${qt}
 <button type="button" data-letter-choice="correct" class="secondary-btn letter-choice-btn ${at==="correct"?wt(!0):""}" aria-pressed="${at==="correct"}">"같은 전체를 더 많이 나눌수록 한 조각의 크기는 작아지기 때문이야!"</button>
 <button type="button" data-letter-choice="wrong" class="secondary-btn letter-choice-btn ${at==="wrong"?"rule-card-wrong":""}" aria-pressed="${at==="wrong"}">"분모 숫자가 크면 한 조각의 크기도 항상 커지기 때문이야!"</button>
 </div>
-<p class="print-only letter-print-line">${at==="correct"?'"같은 전체를 더 많이 나눌수록 한 조각의 크기는 작아지기 때문이야!"':`${d.friend}에게: ${"_".repeat(30)}<br>${"_".repeat(38)}`}</p>
+<div class="print-only letter-print-line">${at==="correct"?'<p>"같은 전체를 더 많이 나눌수록 한 조각의 크기는 작아지기 때문이야!"</p>':`<p class="write-line">${d.friend}에게:</p><p class="write-line"></p><p class="write-line"></p>`}</div>
 ${ue}
 </div>
 <div class="bridge-mission-card" role="region" aria-label="다음 시간 맛보기 분모가 같은 분수 비교">
@@ -308,9 +308,9 @@ ${ue}
 </div>
 <div class="print-certificate-box print-only" role="region" aria-label="단위분수 탐구 박사 인증서 서명란">
 <p class="cert-title">단위분수 탐구 박사 인증서 · 배움 공책 붙임용</p>
-<p class="cert-line">학번·이름:</p>
-<p class="cert-line">오늘 나의 소감:</p>
-<p class="cert-line"></p>
+<p class="write-line">학번·이름:</p>
+<p class="write-line">오늘 나의 소감:</p>
+<p class="write-line"></p>
 </div>
 ${ce("result")}
 <div class="actions next-step-bar">
