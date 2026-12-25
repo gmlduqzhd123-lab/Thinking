@@ -786,6 +786,8 @@ async function testThinkQuestion(browser) {
     ['?pair=3-8&scale=large', '1/8과 1/3', '민수의 고민', '3보다 8이 더 크니까 1/8 조각이 1/3보다 더 크지 않을까?', 390, 844],
     ['?topic=3&pair=5-9', null, '준호의 고민', '5보다 9가 더 크니까 1/9 조각이 1/5보다 더 크지 않을까?', 1280, 720],
     ['?pair=11-12&scale=large', null, '민수의 고민', '11보다 12가 더 크니까 1/12 조각이 1/11보다 더 크지 않을까?', 820, 1180],
+    ['?pair=3-10&scale=large', null, '민수의 고민', '3보다 10이 더 크니까 1/10 조각이 1/3보다 더 크지 않을까?', 390, 844],
+    ['?topic=1&scale=large', null, '민수의 고민', '3보다 5가 더 크니까 1/5 조각이 1/3보다 더 크지 않을까?', 600, 960],
   ];
   const wrong = (await Promise.all(cases.map(async ([query, pair, who, lead, width, height]) => {
     const page = await browser.newPage({ viewport: { width, height } });
@@ -796,7 +798,9 @@ async function testThinkQuestion(browser) {
       const plain = s => document.querySelector(s).textContent.replace(/\s+/g, ' ').trim();
       const letters = [...document.querySelectorAll('[data-pick-poll="first"]')];
       const [title, word] = ['#step h2', '.unit-word'].map(s => document.querySelector(s).getBoundingClientRect());
-      const place = word.bottom <= title.top + 1 ? '위' : word.left >= title.right && word.top >= title.top && word.bottom <= title.bottom ? '옆' : '어긋남';
+      const cards = document.querySelector('.unit-card-bar').getBoundingClientRect();
+      const shown = word.height > 10 && word.top >= cards.bottom && document.querySelector('.unit-word').checkVisibility({ visibilityProperty: true });
+      const place = !shown ? '안 보임' : word.bottom <= title.top + 1 ? '위' : word.left >= title.right && word.top >= title.top && word.bottom <= title.bottom ? '옆' : '어긋남';
       return { title: plain('#step h2'), word: plain('.unit-word'), place, who: plain('.story-badge'), lead: plain('.question-lead'), order: letters.slice(0, 2).map(b => b.textContent.replace(/\s/g, '').match(/1\/\d+/)[0]).join('과 '), bottom: Math.round(letters.at(-1).getBoundingClientRect().bottom) };
     });
     await page.click('[data-action="speak-story"]');
@@ -805,7 +809,7 @@ async function testThinkQuestion(browser) {
     const say = text => text.replace(/1\/(\d+)/g, '$1분의 1');
     const bad = [];
     if (now.title !== `${pair ?? now.order}, 어느 쪽이 더 클까요?` || !now.title.startsWith(now.order)) bad.push(`질문 "${now.title}" (보기 ${now.order})`);
-    if (now.word !== '분자가 1인 분수를 단위분수라고 해요.' || now.place !== (width === 390 ? '위' : '옆')) bad.push(`단위분수 뜻 "${now.word}" ${now.place}`);
+    if (now.word !== '분자가 1인 분수를 단위분수라고 해요.' || now.place !== (width < 700 ? '위' : '옆')) bad.push(`단위분수 뜻 "${now.word}" ${now.place}`);
     if (now.who !== who || now.lead !== `"${lead}"`) bad.push(`친구 생각 ${now.who} ${now.lead}`);
     if (spoken !== `ko-KR ${who}. ${say(lead)} ${say(now.title)}`) bad.push(`읽은 말 "${spoken}"`);
     if (width === 390 && now.bottom > height) bad.push(`보기 끝 ${now.bottom}px`);
