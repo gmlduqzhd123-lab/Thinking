@@ -69,7 +69,7 @@ ${ka(t,e,a)}
 </div>
 </details>`}function gs(){const[t,e]=I().first,[a,s]=J(t,e),o=Lt[T]??Lt.M01;return`<div class="unit-card-bar" role="group" aria-label="탐구할 분수 이야기 고르기">${_e.map(i=>{const d=!N&&i.id===T,l=xt.has(i.id),[n,c]=[i.title.split(" · ")[0],i.denominators.first];return`<button type="button" data-unit-id="${i.id}" class="unit-card-btn ${d?"unit-card-active":""}" aria-pressed="${d}">${Qa[i.id]}<strong>${n}<small>1/${c[0]}과 1/${c[1]}${l?' <span class="unit-stamp-tag">✓ 완료</span>':""}</small></strong></button>`}).join("")}<button type="button" id="random-unit-btn" data-action="random-unit" class="secondary-btn random-unit-pill ${N?"unit-card-active":""}" aria-pressed="${N!==null}">깜짝 분수${N?` <small>(1/${t}과 1/${e})</small>`:""}</button></div>
 <div class="step-card">
-<h2 tabindex="-1">${va()}</h2>
+<div class="question-row"><h2 tabindex="-1">${va()}</h2><p class="unit-word">분자가 1인 분수를 <strong>단위분수</strong>라고 해요.</p></div>
 <div class="think-grid"><div>
 <div class="story-dilemma-card" role="region" aria-label="${o.badge}">
 <span class="story-badge">${o.badge}</span>
