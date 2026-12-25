@@ -336,17 +336,10 @@ async function testLessonFeatures(browser) {
   const certOnScreen = await cert.isVisible();
   await page.emulateMedia({ media: 'print' });
   const certOnPaper = await cert.isVisible();
-  // 손으로 쓰는 줄: 이름 한 줄과 소감 두 줄. 줄 사이는 12mm(공책 줄 간격), 길이는 상자를 거의 채운다. 줄은 흰 종이에서 보이는 짙은 색이어야 한다.
-  const certLines = await cert.evaluate(box => [...box.querySelectorAll('.cert-line')].map((line, i, lines) => {
-    const { width, bottom } = line.getBoundingClientRect();
-    const above = (i ? lines[i - 1] : box.querySelector('.cert-title')).getBoundingClientRect().bottom;
-    const [r, g, b, a = 1] = getComputedStyle(line).borderBottomColor.match(/[\d.]+/g).map(Number);
-    const style = getComputedStyle(line);
-    return { text: line.textContent.trim(), gapMm: Math.round((bottom - above) / 96 * 25.4 * 10) / 10, wide: Math.round(width / box.clientWidth * 100), ruled: style.borderBottomStyle === 'solid' && parseFloat(style.borderBottomWidth) >= 1 && a === 1 && Math.max(r, g, b) <= 110 };
-  }));
+  const certLines = await handwritingLines(cert, '.cert-title');
   await page.emulateMedia({ media: null });
   log('추가 개발 #9: 단위분수 탐구 박사 인증서 서명란은 인쇄할 때만 표시', !certOnScreen && certOnPaper);
-  log('인증서: 이름 한 줄과 소감 두 줄을 손으로 쓸 만큼 넓게 인쇄', certLines.map(l => l.text).join('|') === '학번·이름:|오늘 나의 소감:|' && certLines.every((l, i) => l.gapMm >= 11.5 && (i === 0 || l.gapMm <= 12.5) && l.wide >= 90 && l.ruled), JSON.stringify(certLines));
+  log('인증서: 이름 한 줄과 소감 두 줄을 손으로 쓸 만큼 넓게 인쇄', certLines.ok && certLines.labels === '학번·이름:|오늘 나의 소감:|', JSON.stringify(certLines));
 
   const stampTitle = await page.locator('.stamp-tour-board h3').textContent();
   log('재미 개선 #9: 3대 주제 스탬프 투어 보드 획득 확인', stampTitle?.includes('1 / 3') ?? false, `"${stampTitle}"`);
@@ -419,6 +412,20 @@ async function testLessonFeatures(browser) {
   await page.close();
 }
 
+/** 인쇄 화면에서 손으로 쓰는 줄. 줄 사이는 12mm(공책 줄 간격), 길이는 칸을 거의 채우고, 흰 종이에서 보이는 짙은 색이어야 한다. */
+async function handwritingLines(card, title) {
+  const lines = await card.evaluate((box, titleSelector) => [...box.querySelectorAll('.write-line')].map((line, i, all) => {
+    const { width, bottom } = line.getBoundingClientRect();
+    const above = (i ? all[i - 1] : box.querySelector(titleSelector)).getBoundingClientRect().bottom;
+    const style = getComputedStyle(line);
+    const boxStyle = getComputedStyle(box);
+    const room = box.clientWidth - parseFloat(boxStyle.paddingLeft) - parseFloat(boxStyle.paddingRight);
+    const [r, g, b, a = 1] = style.borderBottomColor.match(/[\d.]+/g).map(Number);
+    return { text: line.textContent.trim(), gapMm: Math.round((bottom - above) / 96 * 25.4 * 10) / 10, wide: Math.round(width / room * 100), ruled: line.checkVisibility({ visibilityProperty: true }) && style.borderBottomStyle === 'solid' && parseFloat(style.borderBottomWidth) >= 1 && a === 1 && Math.max(r, g, b) <= 110 };
+  }), title);
+  return { labels: lines.map(l => l.text).join('|'), ok: lines.length > 0 && lines.every((l, i) => l.gapMm >= 11.5 && (i === 0 || l.gapMm <= 12.5) && l.wide >= 98 && l.ruled), lines };
+}
+
 /** PDF 페이지 수 (Chromium 출력의 페이지 객체 수). */
 async function printedPages(page) {
   const pdf = (await page.pdf({ preferCSSPageSize: true, printBackground: true })).toString('latin1');
@@ -445,8 +452,10 @@ async function testAnswerFairnessAndAccess(browser) {
   const pagesEmpty = await printedPages(page);
   await page.emulateMedia({ media: 'print' });
   const letterLine = await page.locator('.letter-print-line').isVisible() && await page.locator('.bridge-figure').isVisible();
+  const letterLines = await handwritingLines(page.locator('.friend-letter-card'), 'h3');
   await page.emulateMedia({ media: null });
   log('인쇄: 답하지 않은 상태 A4 1쪽·접어 둔 편지 쓰는 줄과 다음 차시 그림도 표시', pagesEmpty === 1 && letterLine, `${pagesEmpty}쪽`);
+  log('편지: 친구에게 쓰는 세 줄을 손으로 쓸 만큼 넓게 인쇄', letterLines.ok && letterLines.labels === '민수에게:||', JSON.stringify(letterLines));
   const visited = [];
   for (let u = 0; u < 3; u++) {
     await page.locator('button[data-action="next-unit"]').press('Enter');

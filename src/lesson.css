@@ -1427,14 +1427,15 @@ span.stamp-item { color: var(--lesson-text-muted); }
   font-weight: 800;
 }
 
-/* 손으로 쓰는 줄. 초등 공책처럼 줄 사이를 12mm로 둔다. */
-.step-card .cert-line {
+/* 손으로 쓰는 줄(편지·인증서). 초등 공책처럼 줄 사이를 12mm로 둔다. */
+.step-card .write-line {
   display: flex;
   align-items: flex-end;
   height: 12mm;
   margin: 0;
   padding-bottom: 1mm;
   box-sizing: border-box;
+  line-height: normal;
   border-bottom: 1px solid #555;
 }
 
@@ -1892,7 +1893,7 @@ span.stamp-item { color: var(--lesson-text-muted); }
   .step-card h2, .step-card h3, .step-card p { margin-block: 4px; }
   .answer, .comparison { padding: 4px 8px; }
   .more-box { margin: 0; padding: 0; border: 0; background: none; }
-  .letter-print-line { margin: 6px 0; line-height: 2; overflow-wrap: anywhere; }
+  .letter-print-line { margin: 4px 0; line-height: 2; overflow-wrap: anywhere; }
   .answer, .memory, .comparison {
     background: #f5f5f5;
   }
