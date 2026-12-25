@@ -1427,9 +1427,15 @@ span.stamp-item { color: var(--lesson-text-muted); }
   font-weight: 800;
 }
 
-.cert-sign-line {
+/* 손으로 쓰는 줄. 초등 공책처럼 줄 사이를 12mm로 둔다. */
+.step-card .cert-line {
+  display: flex;
+  align-items: flex-end;
+  height: 12mm;
   margin: 0;
-  font-size: 0.92rem;
+  padding-bottom: 1mm;
+  box-sizing: border-box;
+  border-bottom: 1px solid #555;
 }
 
 /* ─── 앱 고도화 전략 10대 기능 추가 스타일 ──────────────────────── */

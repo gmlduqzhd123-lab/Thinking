@@ -1207,7 +1207,9 @@ function renderResultPhase(): string {
     </div>
     <div class="print-certificate-box print-only" role="region" aria-label="단위분수 탐구 박사 인증서 서명란">
       <p class="cert-title">단위분수 탐구 박사 인증서 · 배움 공책 붙임용</p>
-      <p class="cert-sign-line">학번·이름: ____________________ &nbsp;|&nbsp; 오늘 나의 한 줄 소감: ________________________________________</p>
+      <p class="cert-line">학번·이름:</p>
+      <p class="cert-line">오늘 나의 소감:</p>
+      <p class="cert-line"></p>
     </div>
     ${renderTeacherTools('result')}
     <div class="actions next-step-bar">
