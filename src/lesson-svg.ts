@@ -32,18 +32,17 @@ export function circleFractionSvg(denominator: number, undividedPreview: boolean
   const angleStep = (2 * Math.PI) / denominator;
   const startAngle = -Math.PI / 2;
   const endAngle = startAngle + angleStep;
-  const x1 = cx + r * Math.cos(startAngle);
-  const y1 = cy + r * Math.sin(startAngle);
-  const x2 = cx + r * Math.cos(endAngle);
-  const y2 = cy + r * Math.sin(endAngle);
+  const point = (radius: number, angle: number) => `${(cx + radius * Math.cos(angle)).toFixed(2)} ${(cy + radius * Math.sin(angle)).toFixed(2)}`;
   const largeArc = angleStep > Math.PI ? 1 : 0;
-  const sectorPath = `M ${cx} ${cy} L ${x1.toFixed(2)} ${y1.toFixed(2)} A ${r} ${r} 0 ${largeArc} 1 ${x2.toFixed(2)} ${y2.toFixed(2)} Z`;
+  const arc = (radius: number) => `${point(radius, startAngle)} A ${radius} ${radius} 0 ${largeArc} 1 ${point(radius, endAngle)}`;
+  const sectorPath = `M ${cx} ${cy} L ${arc(r)} Z`;
   const dividers = Array.from({ length: denominator }, (_, i) => {
     const a = startAngle + i * angleStep;
-    return `<line x1="${cx}" y1="${cy}" x2="${(cx + r * Math.cos(a)).toFixed(2)}" y2="${(cy + r * Math.sin(a)).toFixed(2)}" class="bar-gap"/>`;
+    const [x, y] = point(r, a).split(' ');
+    return `<line x1="${cx}" y1="${cy}" x2="${x}" y2="${y}" class="bar-gap"/>`;
   }).join('');
   const patternRing = ctx.patternMode
-    ? `<path d="${sectorPath}" class="bar-pattern"/>`
+    ? `<path d="M ${arc(50)} M ${arc(34)}" class="bar-pattern"/>`
     : '';
 
   return `<figure class="fraction fraction-circle ${ctx.patternMode ? 'pattern-active' : ''}"><svg viewBox="0 0 160 160" role="img" aria-label="같은 크기의 전체를 ${denominator}등분하고 첫 한 조각을 칠한 분수 원형 모형, 1/${denominator}"><circle cx="${cx}" cy="${cy}" r="${r}" class="bar-track"/><path d="${sectorPath}" class="bar-fill"/>${patternRing}${dividers}</svg><figcaption><strong>1/${denominator}</strong> (${denominator}조각 중 1조각)</figcaption></figure>`;

@@ -515,6 +515,9 @@ p .frac { font-size: 0.92em; }
   height: auto;
 }
 
+/* 칸을 나누지 않는 그림이라 빈칸을 밝히지 않아야 빨간 점선이 잘 보인다 */
+.overlap-comparison .bar-track { fill: var(--lesson-track-bg); }
+
 /* ─── 이유 카드 말풍선 3열 그리드 (Proposal 2) ────────────────── */
 .reason-bubble-list {
   display: grid;

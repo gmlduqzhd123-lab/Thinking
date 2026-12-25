@@ -934,6 +934,13 @@ async function testCellLines(browser) {
     page.setDefaultTimeout(5000);
     await page.goto(`${BASE}lesson.html?pair=3-12${query}`, { waitUntil: 'domcontentloaded' });
     const step = async n => { await page.waitForTimeout(650); await page.click(`[data-step-index="${n}"]`); await page.waitForTimeout(650); };
+    const contrast = (...names) => page.evaluate(found => {
+      const [a, b] = found.map(name => {
+        const { stroke, fill } = getComputedStyle(document.querySelector(name));
+        return (stroke === 'none' ? fill : stroke).match(/\d+/g).slice(0, 3).map(v => v / 255).map(v => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((t, v, i) => t + v * [0.2126, 0.7152, 0.0722][i], 0.05);
+      });
+      return Math.max(a, b) / Math.min(a, b);
+    }, names);
     const look = async (where, box, count) => {
       const pictures = await page.locator(`${box} svg:has(.bar-gap)`).all();
       const lines = [];
@@ -976,20 +983,21 @@ async function testCellLines(browser) {
       await step(1);
       await page.click('[data-explore-tab="all"]');
       await page.click('[data-action="toggle-trap"]');
+      await page.click('[data-action="toggle-overlap"]');
+      const dash = await contrast('.overlap-comparison line', '.overlap-comparison .bar-track');
+      if (dash < 3) bad.push(`${width}px ${colorScheme} 실험 1 빨간 점선 흐림 ${dash.toFixed(1)}`);
       await look('모아 채우기', '.whole-fill-figure', 11);
       await look('실험 4', '.fair-cut-figure', 2);
       await look('실험 6', '.trap-experiment-content', 4);
       await step(2);
       for (const poll of ['again', 'transfer']) await page.locator(`[data-pick-poll="${poll}"]`).first().click();
       await page.click('[data-action="toggle-cup"]');
-      await look('3단계 컵', '.bar-pair', await page.locator('.bar-pair .bar-gap').count() || 1);
+      await look('3단계 컵', '.bar-pair', 27); // 1번 막대 2+11, 컵 3+11
       await step(3);
       await page.click('[data-fold-title="more"]');
       await look('다음 시간', '.bridge-figure', 8);
-      const fills = await page.evaluate(() => {
-        const light = name => getComputedStyle(document.querySelector(`.bridge-figure .${name}`)).fill.match(/\d+/g).map(v => v / 255).map(v => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((t, v, i) => t + v * [0.2126, 0.7152, 0.0722][i], 0.05);
-        return ['bar-fill', 'bar-fill-2'].map(name => light(name) / light('bar-track'));
-      });
+      const fills = [];
+      for (const name of ['bar-fill', 'bar-fill-2']) fills.push(await contrast(`.bridge-figure .${name}`, '.bridge-figure .bar-track'));
       if (colorScheme === 'dark' && fills.some(v => v < 3)) bad.push(`${width}px 어두운 화면에서 칠한 칸과 빈칸이 비슷함 ${fills.map(v => v.toFixed(1))}`);
     } catch (e) { bad.push(`${width}px ${colorScheme} ${e.message.split('\n')[0]}`); }
     await page.close();
