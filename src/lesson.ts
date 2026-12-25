@@ -213,7 +213,15 @@ function stopSpeech() {
   }
 }
 
-function playSound(kind: 'click' | 'correct' | 'fanfare') {
+// 소리마다 [높이(Hz), 시작(초), 길이(초), 크기]. 종은 떠드는 교실에서도 들리게 크고 길게 세 번 울린다.
+const SOUNDS = {
+  click: [[440, 0, 0.11, 0.04]],
+  correct: [[523.25, 0, 0.11, 0.04]],
+  fanfare: [[659.25, 0, 0.11, 0.04]],
+  bell: [[1318.5, 0, 2.2, 0.5], [1046.5, 0.6, 2.2, 0.5], [784, 1.2, 2.2, 0.5]],
+};
+
+function playSound(kind: keyof typeof SOUNDS) {
   if (!soundEnabled) return;
   try {
     const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
@@ -221,23 +229,27 @@ function playSound(kind: 'click' | 'correct' | 'fanfare') {
     if (!sharedAudioCtx || sharedAudioCtx.state === 'closed') {
       sharedAudioCtx = new Ctx();
     }
-    if (sharedAudioCtx.state === 'suspended') {
+    // 아이패드는 다른 앱에 다녀오면 'interrupted'가 되기도 한다.
+    if (sharedAudioCtx.state !== 'running') {
       void sharedAudioCtx.resume().catch(() => {});
     }
-    const osc = sharedAudioCtx.createOscillator();
-    const gain = sharedAudioCtx.createGain();
-    osc.connect(gain);
-    gain.connect(sharedAudioCtx.destination);
-    const now = sharedAudioCtx.currentTime;
-    osc.frequency.setValueAtTime(kind === 'fanfare' ? 659.25 : kind === 'correct' ? 523.25 : 440, now);
-    gain.gain.setValueAtTime(0.04, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
-    osc.start(now);
-    osc.stop(now + 0.11);
-    osc.onended = () => {
-      osc.disconnect();
-      gain.disconnect();
-    };
+    for (const [pitch, start, length, volume] of SOUNDS[kind]) {
+      const osc = sharedAudioCtx.createOscillator();
+      const gain = sharedAudioCtx.createGain();
+      osc.connect(gain);
+      gain.connect(sharedAudioCtx.destination);
+      const from = sharedAudioCtx.currentTime + start;
+      if (kind === 'bell') osc.type = 'triangle';
+      osc.frequency.setValueAtTime(pitch, from);
+      gain.gain.setValueAtTime(volume, from);
+      gain.gain.exponentialRampToValueAtTime(0.001, from + length);
+      osc.start(from);
+      osc.stop(from + length);
+      osc.onended = () => {
+        osc.disconnect();
+        gain.disconnect();
+      };
+    }
   } catch {
     // 오디오 컨텍스트 미지원 환경 무시
   }
@@ -1550,7 +1562,12 @@ app.addEventListener('click', async event => {
   // 효과음 토글, 다크 모드 & 큰 글씨 모드
   if (button.id === 'sound-toggle') {
     soundEnabled = !soundEnabled;
-    if (!soundEnabled) stopSpeech();
+    if (!soundEnabled) {
+      stopSpeech();
+      // 울리던 종도 바로 멈춘다. 다시 켜면 새로 만든다.
+      void sharedAudioCtx?.close().catch(() => {});
+      sharedAudioCtx = undefined;
+    }
     button.innerHTML = soundLabel();
     button.setAttribute('aria-pressed', String(soundEnabled));
     if (soundEnabled) playSound('click');
@@ -1894,7 +1911,7 @@ app.addEventListener('click', async event => {
           stopTalkCountdown();
           talkFinished = true;
           if (summaryEl) summaryEl.textContent = talkSummaryText();
-          playSound('fanfare');
+          playSound('bell');
         }
       }, 1000);
     }
