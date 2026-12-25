@@ -776,7 +776,7 @@ async function testThinkOrder(browser) {
   log('휴대폰 주제 버튼: 큰글씨에서도 글씨가 버튼 안에 들어감', spills.length === 0, spills.join(', '));
 }
 
-/** 1단계는 제목이 곧 질문이고, 읽어주기는 친구 생각에 이어 그 질문까지 읽는다. */
+/** 1단계는 제목이 곧 질문이고 그 곁에 단위분수의 뜻이 있으며, 읽어주기는 친구 생각에 이어 그 질문까지 읽는다. */
 async function testThinkQuestion(browser) {
   // [주소, 질문, 친구 생각에 들어갈 말, 화면]. 분수 순서는 보기 A·B와 같고, 숫자 뒤의 이·가는 소리 내어 읽을 때에 맞아야 한다.
   const cases = [
@@ -786,6 +786,8 @@ async function testThinkQuestion(browser) {
     ['?pair=3-8&scale=large', '1/8과 1/3', '민수의 고민', '3보다 8이 더 크니까 1/8 조각이 1/3보다 더 크지 않을까?', 390, 844],
     ['?topic=3&pair=5-9', null, '준호의 고민', '5보다 9가 더 크니까 1/9 조각이 1/5보다 더 크지 않을까?', 1280, 720],
     ['?pair=11-12&scale=large', null, '민수의 고민', '11보다 12가 더 크니까 1/12 조각이 1/11보다 더 크지 않을까?', 820, 1180],
+    ['?pair=3-10&scale=large', null, '민수의 고민', '3보다 10이 더 크니까 1/10 조각이 1/3보다 더 크지 않을까?', 390, 844],
+    ['?topic=1&scale=large', null, '민수의 고민', '3보다 5가 더 크니까 1/5 조각이 1/3보다 더 크지 않을까?', 600, 960],
   ];
   const wrong = (await Promise.all(cases.map(async ([query, pair, who, lead, width, height]) => {
     const page = await browser.newPage({ viewport: { width, height } });
@@ -795,7 +797,11 @@ async function testThinkQuestion(browser) {
     const now = await page.evaluate(() => {
       const plain = s => document.querySelector(s).textContent.replace(/\s+/g, ' ').trim();
       const letters = [...document.querySelectorAll('[data-pick-poll="first"]')];
-      return { title: plain('#step h2'), who: plain('.story-badge'), lead: plain('.question-lead'), order: letters.slice(0, 2).map(b => b.textContent.replace(/\s/g, '').match(/1\/\d+/)[0]).join('과 '), bottom: Math.round(letters.at(-1).getBoundingClientRect().bottom) };
+      const [title, word] = ['#step h2', '.unit-word'].map(s => document.querySelector(s).getBoundingClientRect());
+      const cards = document.querySelector('.unit-card-bar').getBoundingClientRect();
+      const shown = word.height > 10 && word.top >= cards.bottom && document.querySelector('.unit-word').checkVisibility({ visibilityProperty: true });
+      const place = !shown ? '안 보임' : word.bottom <= title.top + 1 ? '위' : word.left >= title.right && word.top >= title.top && word.bottom <= title.bottom ? '옆' : '어긋남';
+      return { title: plain('#step h2'), word: plain('.unit-word'), place, who: plain('.story-badge'), lead: plain('.question-lead'), order: letters.slice(0, 2).map(b => b.textContent.replace(/\s/g, '').match(/1\/\d+/)[0]).join('과 '), bottom: Math.round(letters.at(-1).getBoundingClientRect().bottom) };
     });
     await page.click('[data-action="speak-story"]');
     const spoken = await page.evaluate(() => window.spoken);
@@ -803,12 +809,13 @@ async function testThinkQuestion(browser) {
     const say = text => text.replace(/1\/(\d+)/g, '$1분의 1');
     const bad = [];
     if (now.title !== `${pair ?? now.order}, 어느 쪽이 더 클까요?` || !now.title.startsWith(now.order)) bad.push(`질문 "${now.title}" (보기 ${now.order})`);
+    if (now.word !== '분자가 1인 분수를 단위분수라고 해요.' || now.place !== (width < 700 ? '위' : '옆')) bad.push(`단위분수 뜻 "${now.word}" ${now.place}`);
     if (now.who !== who || now.lead !== `"${lead}"`) bad.push(`친구 생각 ${now.who} ${now.lead}`);
     if (spoken !== `ko-KR ${who}. ${say(lead)} ${say(now.title)}`) bad.push(`읽은 말 "${spoken}"`);
     if (width === 390 && now.bottom > height) bad.push(`보기 끝 ${now.bottom}px`);
     return bad.length ? `${query || '첫 이야기'}: ${bad.join(', ')}` : '';
   }))).filter(Boolean);
-  log('1단계 제목이 질문이고, 읽어주기가 친구 생각과 질문을 차례로 읽음', wrong.length === 0, wrong.join(' / '));
+  log('1단계 제목이 질문이고, 그 곁에 단위분수의 뜻이 있고, 읽어주기가 친구 생각과 질문을 차례로 읽음', wrong.length === 0, wrong.join(' / '));
 
   // 소리로 읽을 수 없으면 읽었다고 하지 않는다. 다시 눌러 멈춘 것은 실패가 아니다. 안내 글이 나와도 막대와 보기는 움직이지 않는다.
   const [ok, cannot] = ['안 들리면 소리를 켜세요.', '이 브라우저에서는 소리로 읽을 수 없어요.'];
@@ -832,7 +839,7 @@ async function testThinkQuestion(browser) {
         const title = document.createRange();
         title.selectNodeContents(document.querySelector('#step h2'));
         const near = document.querySelector('#tts-status')?.getBoundingClientRect();
-        const covers = near && [...title.getClientRects(), box('.tts-btn'), box('.question-lead')].some(r => near.left < r.right - 1 && near.right > r.left + 1 && near.top < r.bottom - 1 && near.bottom > r.top + 1);
+        const covers = near && [...title.getClientRects(), box('.unit-word'), box('.tts-btn'), box('.question-lead')].some(r => near.left < r.right - 1 && near.right > r.left + 1 && near.top < r.bottom - 1 && near.bottom > r.top + 1);
         return { place: ['.bar-pair', '.solo-choice-btn'].map(s => Math.round(box(s).top - top)).join(), note: document.querySelector('#tts-status')?.textContent, covers: Boolean(covers), left: near?.left ?? 0 };
       });
       const before = await look();
