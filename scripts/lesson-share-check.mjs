@@ -8,6 +8,11 @@ const browserPath = process.env.M0_BROWSER_PATH || [
   'C:/Program Files/Microsoft Edge/Application/msedge.exe',
 ].find(existsSync);
 const browser = await chromium.launch(browserPath ? { executablePath: browserPath, headless: true } : { channel: 'msedge', headless: true });
+// QR 단추는 메뉴 안에 있다
+const toggleQr = async page => {
+  await page.click('#menu-btn');
+  await page.click('#qr-share-btn');
+};
 try {
   const page = await browser.newPage();
   await page.addInitScript(() => {
@@ -19,7 +24,7 @@ try {
   });
   for (const topic of [1, 2, 3]) for (const scale of ['', '&scale=large']) {
     await page.goto(`${process.env.TEST_URL || 'http://127.0.0.1:4173/'}lesson.html?topic=${topic}${scale}`);
-    await page.click('[data-action="toggle-qr-modal"]');
+    await toggleQr(page);
     const expected = await page.locator('#qr-share-url').innerText();
     const pixels = await page.locator('.qr-code-svg').evaluate(async svg => {
       const image = new Image();
@@ -44,8 +49,8 @@ try {
   assert.doesNotMatch(await page.locator('#copy-share-btn').innerText(), /완료/);
   // A late result must not affect a closed and reopened QR panel.
   await page.click('#copy-share-btn');
-  await page.click('[data-action="toggle-qr-modal"]');
-  await page.click('[data-action="toggle-qr-modal"]');
+  await toggleQr(page);
+  await toggleQr(page);
   await page.evaluate(() => window.resolveCopy());
   assert.equal(await page.locator('#copy-share-btn').innerText(), '수업 주소 복사');
   await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined }));

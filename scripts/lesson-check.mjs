@@ -17,17 +17,23 @@ page.on('pageerror', error => errors.push(error.message));
 try {
   await page.goto(new URL('lesson.html', base).href);
 
-  // 1단계: 단원 카드 1클릭 시작 + 처음 생각 고르기 + 이유 말풍선
+  // 첫 화면: 이야기 고르기 하나만 묻는다
   assert.doesNotMatch(await page.locator('body').innerText(), /M01|M02|M03/);
+  assert.equal(await page.locator('#step h2').innerText(), '어떤 이야기로 생각해 볼까요?');
+  assert.equal(await page.locator('[data-pick-poll], .step-pill').count(), 0);
+  await page.click('[data-unit-id="M01"]');
+
+  // 1단계: 이야기 카드 1클릭 시작 + 처음 생각 고르기 + 이유 말풍선
   assert.equal(await page.locator('.step-pill').count(), 4);
   assert.match(await page.locator('#step h2').innerText(), /어느 쪽이 더 클까요\?/);
 
   await page.click('button[data-pick-poll="first"][data-pick-choice="B"]');
-  assert.match(await page.locator('#poll-note').textContent(), /1\/5이 더 크다/);
+  assert.match(await page.locator('.fork-btn[aria-pressed="true"]').textContent(), /1\/5/);
   await page.click('button[data-reason="0"]');
 
   // 선택형 학급 인원 집계 접기 메뉴 검증
-  await page.click('[data-fold-title="tools"]');
+  await page.click('#menu-btn');
+  await page.click('[data-action="open-tools"]');
   await page.click('.class-poll-details summary');
   await page.click('button[data-action="fill-sample"][data-target-poll="first"]');
   assert.match(await page.locator('.class-poll-status').innerText(), /집계 완료/);
@@ -66,10 +72,13 @@ try {
 
   // 새로고침 및 bfcache(pageshow) 시 메모리 초기화 검증
   await page.reload();
-  assert.match(await page.locator('#step h2').innerText(), /어느 쪽이 더 클까요\?/);
+  assert.match(await page.locator('#step h2').innerText(), /어떤 이야기로/);
+  await page.click('[data-unit-id="M01"]');
   await page.click('button[data-pick-poll="first"][data-pick-choice="A"]');
   await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
-  assert.equal(await page.locator('#poll-note').count(), 0);
+  assert.match(await page.locator('#step h2').innerText(), /어떤 이야기로/);
+  await page.click('[data-unit-id="M01"]');
+  assert.equal(await page.locator('[aria-pressed="true"][data-pick-poll]').count(), 0);
 
   assert.deepEqual(errors, []);
   assert.ok(requests.every(request => request.method === 'GET' && new URL(request.url).origin === new URL(base).origin && !request.body));

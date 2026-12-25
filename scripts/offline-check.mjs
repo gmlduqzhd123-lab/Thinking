@@ -89,7 +89,10 @@ try {
   await ready();
   const scopes = await page.evaluate(async () => (await navigator.serviceWorker.getRegistrations()).map(r => new URL(r.scope).pathname));
   assert.deepEqual(scopes, ['/Thinking/']);
+  await page.click('#menu-btn');
   await page.click('#theme-toggle');
+  await page.keyboard.press('Escape');
+  await page.click('[data-unit-id="M01"]');
   await page.click('[data-pick-poll="first"][data-pick-choice="A"]');
   const first = await storage();
   onlyOurs(first);
@@ -101,12 +104,14 @@ try {
   await goOffline();
   for (const path of ['', 'lesson.html', '?topic=2', 'lesson.html?topic=3&scale=large']) {
     await page.goto(home + path);
-    await page.locator('[data-pick-poll="first"]').first().waitFor({ timeout: 5000 });
+    await page.locator(path.includes('topic') ? '[data-pick-poll="first"]' : '.story-tile').first().waitFor({ timeout: 5000 });
   }
   assert.match(await page.locator('#step h2').textContent(), /1\/6과 1\/2/);
   assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'dark');
+  await page.click('#menu-btn');
   await page.click('#qr-share-btn');
   assert.ok(await page.locator('.qr-code-svg').isVisible());
+  await page.click('[data-pick-poll="first"][data-pick-choice="A"]');
   for (let i = 0; i < 3; i++) await page.locator('button[data-action="next"]').press('Enter');
   assert.match(await page.locator('#step h2').innerText(), /오늘의 발견/);
   const outside = await context.newPage();
