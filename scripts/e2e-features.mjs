@@ -924,6 +924,52 @@ async function testExploreControls(browser) {
   log('2단계 실험 2: 인원 버튼과 −/＋만 막대 바로 위에 있고 비교 결과까지 한 화면에 보임', problems.length === 0, problems.join(', '));
 }
 
+/** 실험 7: 판초콜릿 그림에서 12칸을 직접 셀 수 있고, 칠한 칸이 글에 적힌 4칸·3칸과 같다. 화면에 찍힌 색으로 센다. */
+async function testChocolateCells(browser) {
+  const bad = [];
+  await Promise.all([[390, 844, 'light'], [390, 844, 'dark'], [320, 568, 'light', '?scale=large'], [1180, 820, 'light'], [1920, 1080, 'light', '', true]].map(async ([width, height, colorScheme, query = '', board]) => {
+    const page = await browser.newPage({ viewport: { width, height }, colorScheme, deviceScaleFactor: 2 });
+    page.on('pageerror', e => bad.push(e.message));
+    await page.goto(`${BASE}lesson.html${query}`, { waitUntil: 'domcontentloaded' });
+    if (board) await page.click('#board-toggle');
+    for (const s of ['[data-step-index="1"]', '[data-explore-tab="life"]', '[data-action="toggle-reallife"]']) await page.click(s);
+    const picture = page.locator('.reallife-item', { hasText: '12칸 판초콜릿' }).locator('svg');
+    const image = (await picture.screenshot()).toString('base64');
+    const seen = await page.evaluate(async ([data, view]) => {
+      const bitmap = await createImageBitmap(new Blob([Uint8Array.from(atob(data), c => c.charCodeAt(0))]));
+      const canvas = new OffscreenCanvas(bitmap.width, bitmap.height).getContext('2d');
+      canvas.drawImage(bitmap, 0, 0);
+      const { width: w, height: h, data: px } = canvas.getImageData(0, 0, bitmap.width, bitmap.height);
+      const rgb = name => { const e = document.querySelector(`.reallife-item .${name}`); return getComputedStyle(e).fill.match(/\d+/g).map(Number); };
+      const colors = [['빈칸', rgb('bar-track')], ['1/3', rgb('bar-fill')], ['1/4', rgb('bar-fill-2')]];
+      const kind = i => colors.findIndex(([, c]) => c.every((v, n) => Math.abs(v - px[i * 4 + n]) < 9));
+      const done = new Uint8Array(w * h);
+      const cells = [];
+      for (let start = 0; start < w * h; start++) {
+        const k = kind(start);
+        if (done[start] || k < 0) continue;
+        const [stack, box] = [[start], { x: w, right: 0, y: h, bottom: 0 }];
+        done[start] = 1;
+        let size = 0;
+        while (stack.length) {
+          const i = stack.pop();
+          const [x, y] = [i % w, Math.floor(i / w)];
+          size++;
+          Object.assign(box, { x: Math.min(box.x, x), right: Math.max(box.right, x), y: Math.min(box.y, y), bottom: Math.max(box.bottom, y) });
+          for (const n of [x > 0 && i - 1, x < w - 1 && i + 1, y > 0 && i - w, y < h - 1 && i + w]) if (n !== false && !done[n] && kind(n) === k) { done[n] = 1; stack.push(n); }
+        }
+        if (size > 40) cells.push({ side: (box.x + box.right) / 2 < w / 2 ? '왼쪽' : '오른쪽', name: colors[k][0], small: Math.min(box.right - box.x, box.bottom - box.y) / view });
+      }
+      const count = (side, name) => cells.filter(c => c.side === side && (!name || c.name === name)).length;
+      return { cells: ['왼쪽', '오른쪽'].map(s => [count(s), count(s, '1/3'), count(s, '1/4')].join()).join(' | '), smallest: Math.min(...cells.map(c => c.small)) };
+    }, [image, 2]);
+    const text = await page.locator('.reallife-item', { hasText: '12칸 판초콜릿' }).textContent();
+    if (seen.cells !== '12,4,0 | 12,0,3' || seen.smallest < 12 || !/4칸.*3칸/s.test(text)) bad.push(`${width}px ${colorScheme}: ${seen.cells}, 가장 좁은 칸 ${seen.smallest.toFixed(1)}px`);
+    await page.close();
+  }));
+  log('실험 7: 판초콜릿 그림에서 12칸이 보이고 칠한 칸이 4칸·3칸', bad.length === 0, bad.join(' / '));
+}
+
 /** 2단계를 열었을 때 실험하기 전에는 답도 규칙도 보이지 않고, 인원을 바꾸면 그때 비교 결과가 나와야 한다. */
 async function testExploreHidesAnswer(browser) {
   const cases = [['', 'A'], ['?topic=2', 'B'], ['?topic=3&scale=large', ''], ['?pair=5-12', 'C'], ['?pair=2-5', 'D'], ['?pair=11-12', 'A']];
@@ -2011,6 +2057,7 @@ try {
   await testBarsStacked(browser);
   await testExploreControls(browser);
   await testExploreHidesAnswer(browser);
+  await testChocolateCells(browser);
   await testResultFold(browser);
   await testStackedFractions(browser);
   await testPlainWords(browser);
