@@ -1039,7 +1039,7 @@ async function testBoardPictures(browser) {
 // 실험 5는 깃발 없이 시작하고, 학생이 두 개를 꽂은 뒤에야 크기 비교가 나온다. 첫 깃발을 꽂아도 아래가 밀리지 않는다
 async function testFlagsStartEmpty(browser) {
   const bad = [];
-  await Promise.all([[390, 844], [1180, 820]].map(async ([width, height]) => {
+  await Promise.all([[360, 740], [390, 844], [480, 800], [1180, 820]].map(async ([width, height]) => {
     const page = await browser.newPage({ viewport: { width, height } });
     page.on('pageerror', e => bad.push(e.message));
     const look = () => page.evaluate(() => {
@@ -1050,7 +1050,7 @@ async function testFlagsStartEmpty(browser) {
         text: box.querySelector('figcaption').textContent,
         help: box.querySelector('#flag-line-status').textContent,
         name: box.querySelector('.flag-line-figure > svg').getAttribute('aria-label'),
-        top: box.querySelector('#flag-line-status').getBoundingClientRect().top - box.getBoundingClientRect().top,
+        below: document.querySelector('.trap-box').getBoundingClientRect().top - box.getBoundingClientRect().top,
         done: document.querySelector('[data-explore-tab="life"]').textContent.includes('✓'),
       };
     });
@@ -1064,7 +1064,7 @@ async function testFlagsStartEmpty(browser) {
     expect('처음', isEmpty(start), start);
     await page.click('[data-flag-denom="4"]');
     const one = await look();
-    expect('깃발 1개', one.flags === 1 && !one.text.includes('>') && Math.abs(one.top - start.top) <= 3, one);
+    expect('깃발 1개', one.flags === 1 && !one.text.includes('>') && Math.abs(one.below - start.below) <= 3, one);
     await page.click('[data-flag-denom="2"]');
     const two = await look();
     expect('깃발 2개', two.flags === 2 && two.text.includes('>') && two.text.indexOf('2', two.text.indexOf(':')) < two.text.lastIndexOf('4'), two);
