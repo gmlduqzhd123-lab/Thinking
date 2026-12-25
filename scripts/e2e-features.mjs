@@ -337,9 +337,13 @@ async function testLessonFeatures(browser) {
   await page.emulateMedia({ media: 'print' });
   const certOnPaper = await cert.isVisible();
   const certLines = await handwritingLines(cert, '.cert-title');
+  // 알맞은 설명을 고르면 빈 줄 대신 그 문장이, 낱말 중간에서 끊기지 않게 나온다.
+  const letterPaper = await page.locator('.letter-print-line').evaluate(el => ({ text: el.innerText.trim(), blanks: el.querySelectorAll('.write-line').length, wordBreak: getComputedStyle(el.firstElementChild ?? el).wordBreak }));
   await page.emulateMedia({ media: null });
   log('추가 개발 #9: 단위분수 탐구 박사 인증서 서명란은 인쇄할 때만 표시', !certOnScreen && certOnPaper);
   log('인증서: 이름 한 줄과 소감 두 줄을 손으로 쓸 만큼 넓게 인쇄', certLines.ok && certLines.labels === '학번·이름:|오늘 나의 소감:|', JSON.stringify(certLines));
+
+  log('편지: 알맞은 설명을 고르면 그 문장을 낱말째 줄 바꿔 인쇄', letterPaper.text === '"같은 전체를 더 많이 나눌수록 한 조각의 크기는 작아지기 때문이야!"' && letterPaper.blanks === 0 && letterPaper.wordBreak === 'keep-all', JSON.stringify(letterPaper));
 
   const stampTitle = await page.locator('.stamp-tour-board h3').textContent();
   log('재미 개선 #9: 3대 주제 스탬프 투어 보드 획득 확인', stampTitle?.includes('1 / 3') ?? false, `"${stampTitle}"`);

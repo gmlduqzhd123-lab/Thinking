@@ -1191,7 +1191,7 @@ function renderResultPhase(): string {
           <button type="button" data-letter-choice="correct" class="secondary-btn letter-choice-btn ${friendLetterChoice === 'correct' ? pickedClass(true) : ''}" aria-pressed="${friendLetterChoice === 'correct'}">"같은 전체를 더 많이 나눌수록 한 조각의 크기는 작아지기 때문이야!"</button>
           <button type="button" data-letter-choice="wrong" class="secondary-btn letter-choice-btn ${friendLetterChoice === 'wrong' ? 'rule-card-wrong' : ''}" aria-pressed="${friendLetterChoice === 'wrong'}">"분모 숫자가 크면 한 조각의 크기도 항상 커지기 때문이야!"</button>
         </div>
-        <div class="print-only letter-print-line">${friendLetterChoice === 'correct' ? '"같은 전체를 더 많이 나눌수록 한 조각의 크기는 작아지기 때문이야!"' : `<p class="write-line">${story.friend}에게:</p><p class="write-line"></p><p class="write-line"></p>`}</div>
+        <div class="print-only letter-print-line">${friendLetterChoice === 'correct' ? '<p>"같은 전체를 더 많이 나눌수록 한 조각의 크기는 작아지기 때문이야!"</p>' : `<p class="write-line">${story.friend}에게:</p><p class="write-line"></p><p class="write-line"></p>`}</div>
         ${letterReplyHtml}
       </div>
       <div class="bridge-mission-card" role="region" aria-label="다음 시간 맛보기 분모가 같은 분수 비교">
