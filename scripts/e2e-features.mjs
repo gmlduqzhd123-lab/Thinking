@@ -234,7 +234,7 @@ async function testLessonFeatures(browser) {
   const flagLineText = await page.locator('#flag-line-status').textContent();
   await page.click('button[data-action="flag-reset"]');
   const resetFlagCaption = await page.locator('.flag-line-figure figcaption').textContent();
-  log('고도화 #6: 실험 5 0~1 수직선 위에 여러 단위분수 깃발 꽂기 및 초기화 작동', (flagLineText?.includes('한눈에 발견') ?? false) && (resetFlagCaption?.includes('2개') ?? false));
+  log('고도화 #6: 실험 5 0~1 수직선 위에 여러 단위분수 깃발 꽂기 및 초기화 작동', (flagLineText?.includes('한눈에 발견') ?? false) && (resetFlagCaption?.includes('0개') ?? false));
 
   await page.click('button[data-action="toggle-trap"]');
   const trapText = await page.locator('.trap-experiment-content').textContent();
@@ -1034,6 +1034,53 @@ async function testBoardPictures(browser) {
     await page.close();
   }));
   log('칠판 원·컵 그림: 크게 보이고, 큰 칠판은 스크롤 없이 들어오며, 버튼을 덮지 않고, 누르면 눈금이 열림(화면 5가지)', bad.length === 0, bad.join(' / ') || seen.join(', '));
+}
+
+// 실험 5는 깃발 없이 시작하고, 학생이 두 개를 꽂은 뒤에야 크기 비교가 나온다. 첫 깃발을 꽂아도 아래가 밀리지 않는다
+async function testFlagsStartEmpty(browser) {
+  const bad = [];
+  await Promise.all([[360, 740], [390, 844], [480, 800], [1180, 820]].map(async ([width, height]) => {
+    const page = await browser.newPage({ viewport: { width, height } });
+    page.on('pageerror', e => bad.push(e.message));
+    const look = () => page.evaluate(() => {
+      const box = document.querySelector('.flag-line-box');
+      return {
+        flags: box.querySelectorAll('g[data-svg-flag]').length,
+        pressed: box.querySelectorAll('[data-flag-denom][aria-pressed="true"]').length,
+        text: box.querySelector('figcaption').textContent,
+        help: box.querySelector('#flag-line-status').textContent,
+        name: box.querySelector('.flag-line-figure > svg').getAttribute('aria-label'),
+        below: document.querySelector('.trap-box').getBoundingClientRect().top - box.getBoundingClientRect().top,
+        done: document.querySelector('[data-explore-tab="life"]').textContent.includes('✓'),
+      };
+    });
+    const expect = (where, ok, seen) => { if (!ok) bad.push(`${width}px ${where} ${JSON.stringify(seen)}`); };
+    const isEmpty = x => x.flags === 0 && x.pressed === 0 && !x.text.includes('>') && !/\d\/\d/.test(x.text) && x.help.includes('먼저 생각해') && x.name.includes('꽂지 않은') && !x.done;
+    await page.goto(`${BASE}lesson.html`, { waitUntil: 'domcontentloaded' });
+    await page.evaluate(() => document.fonts.ready);
+    await page.click('[data-step-index="1"]');
+    await page.click('[data-explore-tab="life"]');
+    const start = await look();
+    expect('처음', isEmpty(start), start);
+    await page.click('[data-flag-denom="4"]');
+    const one = await look();
+    expect('깃발 1개', one.flags === 1 && !one.text.includes('>') && Math.abs(one.below - start.below) <= 3, one);
+    await page.click('[data-flag-denom="2"]');
+    const two = await look();
+    expect('깃발 2개', two.flags === 2 && two.text.includes('>') && two.text.indexOf('2', two.text.indexOf(':')) < two.text.lastIndexOf('4'), two);
+    await page.click('[data-action="flag-reset"]');
+    const cleared = await look();
+    expect('모두 빼기', isEmpty(cleared), cleared);
+    await page.click('[data-action="flag-all"]');
+    await page.click('[data-step-index="0"]');
+    await page.click('.unit-card-btn:nth-of-type(2)');
+    await page.click('[data-step-index="1"]');
+    await page.click('[data-explore-tab="life"]');
+    const next = await look();
+    expect('다른 이야기', isEmpty(next), next);
+    await page.close();
+  }));
+  log('실험 5: 깃발 없이 시작하고, 두 개를 꽂아야 크기 비교가 나옴', bad.length === 0, bad.join(' / '));
 }
 
 /** 짝 토론이 끝나면 떠드는 교실에서도 들리게 크고 긴 종이 울린다. 앱이 만든 소리를 그대로 그려서 크기와 길이를 잰다. */
@@ -2212,6 +2259,7 @@ try {
   await testChocolateCells(browser);
   await testTalkBell(browser);
   await testBoardPictures(browser);
+  await testFlagsStartEmpty(browser);
   await testResultFold(browser);
   await testStackedFractions(browser);
   await testPlainWords(browser);
