@@ -970,6 +970,92 @@ async function testChocolateCells(browser) {
   log('실험 7: 판초콜릿 그림에서 12칸이 보이고 칠한 칸이 4칸·3칸', bad.length === 0, bad.join(' / '));
 }
 
+/** 짝 토론이 끝나면 떠드는 교실에서도 들리게 크고 긴 종이 울린다. 앱이 만든 소리를 그대로 그려서 크기와 길이를 잰다. */
+async function testTalkBell(browser) {
+  const page = await browser.newPage({ viewport: { width: 1180, height: 820 } });
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  await page.clock.install();
+  await page.addInitScript(() => {
+    window.sounds = [];
+    // 닫힌 것처럼 보이면 앱이 소리마다 새로 만들므로, 소리를 하나씩 따로 잴 수 있다
+    window.AudioContext = function () {
+      const recorder = new OfflineAudioContext(1, 48000 * 6, 48000);
+      Object.defineProperty(recorder, 'state', { value: 'closed' });
+      recorder.resume = recorder.close = () => Promise.resolve();
+      window.sounds.push(recorder);
+      return recorder;
+    };
+  });
+  await page.goto(`${BASE}lesson.html`, { waitUntil: 'domcontentloaded' });
+  const heard = () => page.evaluate(() => Promise.all(window.sounds.splice(0).map(async recorder => {
+    const wave = (await recorder.startRendering()).getChannelData(0);
+    let peak = 0;
+    for (const v of wave) peak = Math.max(peak, Math.abs(v));
+    // 0.05초씩 나누어, 가장 큰 순간의 10분의 1보다 크게 들리는 시간을 더한다
+    let seconds = 0;
+    for (let i = 0; i < wave.length; i += 2400) if (wave.subarray(i, i + 2400).some(v => Math.abs(v) > peak / 10)) seconds += 0.05;
+    return { peak, seconds };
+  })));
+  const say = list => list.map(s => `크기 ${s.peak.toFixed(2)} ${s.seconds.toFixed(2)}초`).join(', ') || '소리 없음';
+  await page.click('[data-fold-title="tools"]');
+  await heard();
+  await page.click('#talk-duration-btn'); // 15초
+  await page.clock.runFor(1000);
+  await page.click('#talk-bell-btn');
+  await page.clock.runFor(14500);
+  const start = await heard();
+  await page.clock.runFor(1000);
+  const end = await heard();
+  const label = await page.locator('#talk-bell-btn').textContent();
+  await page.clock.runFor(20000);
+  const after = await heard();
+  const [click, bell] = [start.at(-1), end[0]];
+  log('짝 토론 끝 종: 버튼 소리보다 10배 넘게 크고 1.5초 넘게 한 번만 울림', end.length === 1 && after.length === 0 && bell.peak >= click.peak * 10 && bell.peak <= 0.95 && bell.seconds >= 1.5 && click.seconds < 0.2 && label === '토론 종료!', `버튼 ${say(start)} / 끝 ${say(end)} / 그 뒤 ${say(after)} / ${label}`);
+
+  // 도중에 끄거나 음소거하면 울리지 않는다
+  await page.click('#talk-bell-btn');
+  await page.clock.runFor(5000);
+  await page.click('#talk-bell-btn');
+  await page.clock.runFor(20000);
+  const stopped = await heard();
+  await page.click('#talk-bell-btn');
+  await page.clock.runFor(1000);
+  await page.click('#sound-toggle');
+  await heard();
+  await page.clock.runFor(20000);
+  const muted = await heard();
+  log('짝 토론 끝 종: 도중에 멈추거나 효과음을 끄면 울리지 않음', stopped.every(s => s.seconds < 0.2) && muted.length === 0 && errors.length === 0, `멈춤 ${say(stopped)} / 음소거 ${say(muted)} ${errors.join('; ')}`);
+  await page.close();
+
+  // 진짜 소리 장치로: 종이 울리는 중에 효과음을 끄거나 앱을 나가면 바로 멈추고, 다시 켜면 또 난다
+  const real = await browser.newPage();
+  await real.clock.install();
+  await real.addInitScript(() => {
+    window.made = [];
+    const Real = window.AudioContext;
+    window.AudioContext = class extends Real { constructor() { super(); window.made.push(this); } };
+  });
+  await real.goto(`${BASE}lesson.html`, { waitUntil: 'domcontentloaded' });
+  await real.click('[data-fold-title="tools"]');
+  await real.click('#talk-bell-btn');
+  await real.clock.runFor(31000);
+  const states = () => real.evaluate(() => window.made.map(c => c.state).join());
+  const ringing = await states();
+  await real.click('#sound-toggle');
+  await real.waitForFunction(() => window.made[0].state === 'closed', null, { timeout: 3000 }).catch(() => {});
+  const silent = await states();
+  await real.clock.runFor(1000);
+  await real.click('#sound-toggle');
+  const again = await states();
+  // 앱을 나갔다가 '뒤로'로 돌아왔을 때 남은 종이 이어서 울리면 안 된다
+  await real.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true })));
+  await real.waitForFunction(() => window.made.every(c => c.state === 'closed'), null, { timeout: 3000 }).catch(() => {});
+  const left = await states();
+  log('짝 토론 끝 종: 울리는 중에 효과음을 끄거나 앱을 나가면 바로 멈추고, 다시 켜면 소리가 남', /^(running|suspended)$/.test(ringing) && silent === 'closed' && /^closed,(running|suspended)$/.test(again) && left === 'closed,closed', `${ringing} → ${silent} → ${again} → ${left}`);
+  await real.close();
+}
+
 /** 2단계를 열었을 때 실험하기 전에는 답도 규칙도 보이지 않고, 인원을 바꾸면 그때 비교 결과가 나와야 한다. */
 async function testExploreHidesAnswer(browser) {
   const cases = [['', 'A'], ['?topic=2', 'B'], ['?topic=3&scale=large', ''], ['?pair=5-12', 'C'], ['?pair=2-5', 'D'], ['?pair=11-12', 'A']];
@@ -2058,6 +2144,7 @@ try {
   await testExploreControls(browser);
   await testExploreHidesAnswer(browser);
   await testChocolateCells(browser);
+  await testTalkBell(browser);
   await testResultFold(browser);
   await testStackedFractions(browser);
   await testPlainWords(browser);
