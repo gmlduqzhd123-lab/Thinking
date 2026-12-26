@@ -2,14 +2,14 @@
 
 > **🌐 라이브 수업 페이지**: [https://gmlduqzhd123-lab.github.io/Thinking/](https://gmlduqzhd123-lab.github.io/Thinking/) (정식 버전 v1.0.0)
 
-**생각의 갈림길 AI**는 초등학교 수학 수업에서 학생들의 개념 혼동(misconception)을 비교·분석하는 교사 지원 도구입니다. 단위분수 크기 비교(`M01: 1/3 vs 1/5`, `M02: 1/4 vs 1/7`, `M03: 1/2 vs 1/6`) 단원에서 학생들이 흔히 보이는 오개념 패턴을 로컬 AI(문장 임베딩)로 매칭하여 탐구 카드를 추천합니다.
+**생각의 갈림길 AI**는 초등학교 수학 수업에서 학생들의 개념 혼동(misconception)을 비교·분석하는 교사 지원 도구입니다. 단위분수 크기 비교(`M01: 1/3 vs 1/5`, `M02: 1/4 vs 1/7`, `M03: 1/2 vs 1/6`) 단원에서 학생들이 자기 생각을 고르고, 직접 실험하고, 다시 점검하게 돕습니다.
 
 ---
 
 ## 주요 기능
 
 - 📊 **실시간 투표 집계** — 학생 선택을 입력하면 즉시 분포 차트를 시각화합니다.
-- 🤖 **로컬 AI 추천** — ONNX WASM 기반 문장 임베딩으로 학생 혼동 패턴을 탐구 카드에 매칭합니다. 외부 서버 없이 브라우저 안에서만 동작합니다.
+- 🤖 **로컬 AI 추천** — ONNX WASM 기반 문장 임베딩으로 학생 혼동 패턴을 탐구 카드에 매칭합니다. 외부 서버 없이 브라우저 안에서만 동작합니다. 기술 검증 페이지(`index.html`)에만 있고, 수업 화면에는 들어 있지 않습니다.
 - 🔒 **개인정보 보호** — 학생 이름·번호·발언 원문을 입력하지 않으며, 학생 답과 집계는 브라우저 메모리에만 존재합니다. 서버 전송·저장 없음.
 - 📱 **반응형 UI** — 데스크톱·태블릿·모바일 화면에 맞는 레이아웃을 제공합니다.
 - 📶 **인터넷 없이 열기** — 한 번 연 기기에서는 인터넷이 끊겨도 수업 화면이 열립니다. 화면 설정(다크 모드·큰 글씨·효과음)도 기억합니다.
@@ -52,7 +52,6 @@ Vite 개발 서버가 `http://127.0.0.1:5173`에서 시작됩니다.
 |--------|------|------|
 | 로컬 AI 탐구 카드 | `/` (`index.html`) | 로컬 AI 탐구 카드 추천 화면 |
 | 단위분수 비교 수업 | `/lesson.html` | 4단계 단위분수 비교 탐구 수업 화면 (`① 생각 고르기 → ② 직접 실험하기 → ③ 다시 점검하기 → ④ 오늘의 발견`) |
-| 로컬 AI 보조 수업 | `/lesson-ai.html` | 로컬 AI 탐구 카드 추천 패널이 포함된 수업 화면 |
 
 ---
 
@@ -80,7 +79,6 @@ npm run build
 | `npm run test:mobile` | 5종 모바일·태블릿 뷰포트 호환성 검증 |
 | `npm run test:browser` | 정적 빌드의 브라우저 E2E 테스트 (Playwright) |
 | `npm run test:lesson` | 4단계 수업 흐름 E2E 테스트 |
-| `npm run test:lesson-ai` | 로컬 AI 보조 수업 흐름 E2E 테스트 |
 | `npm run test:ai` | AI 홀드아웃 smoke 테스트 |
 | `npm run test:holdout` | 홀드아웃 전체 평가 |
 | `npm run test:performance` | 로컬 모델 성능 측정 (30회) |
@@ -95,14 +93,12 @@ npm run build
 Thinking/
 ├── index.html              # M0 기술 검증 페이지
 ├── lesson.html             # M1 기본 수업 페이지
-├── lesson-ai.html          # M2 AI 수업 페이지
 ├── model-assets.json       # 모델 파일 목록·해시·출처
 ├── vite.config.ts          # Vite 빌드 설정
 ├── tsconfig.json           # TypeScript 설정
 ├── src/
 │   ├── main.ts             # M0 페이지 진입점
 │   ├── lesson.ts           # 4단계 단위분수 비교 탐구 수업 렌더러
-│   ├── lesson-ai-panel.ts  # 로컬 AI 후보 패널 UI
 │   ├── lesson-core.ts      # 수업 핵심 로직 (투표 검증·분수 계산)
 │   ├── ai.worker.ts        # Web Worker — 모델 로드·임베딩·추론
 │   ├── judge.ts            # AI 판단 로직 (보류 규칙·임계값)
@@ -117,8 +113,7 @@ Thinking/
 │   │   ├── m02.ts          # M02 단위분수 심화 비교 (1/4 vs 1/7)
 │   │   └── m03.ts          # M03 단위분수 응용 비교 (1/2 vs 1/6)
 │   ├── style.css           # M0 스타일
-│   ├── lesson.css          # 수업 페이지 스타일
-│   └── lesson-ai.css       # AI 시험판에만 쓰는 스타일
+│   └── lesson.css          # 수업 페이지 스타일
 ├── scripts/                # 빌드·테스트·배포 스크립트
 ├── tests/                  # 단위 테스트 (.test.mjs)
 ├── docs/                   # 문서·검증 기록

@@ -101,7 +101,6 @@ const CONFETTI = '<div id="confetti-burst" class="confetti-burst" aria-hidden="t
 
 // ─── DOM ─────────────────────────────────────────────────────────
 const app = document.querySelector<HTMLElement>('#lesson-app')!;
-const aiEnabled = app.dataset.aiEnabled === 'true';
 // 화면을 다시 그려도 남아 있어야 화면 읽기 프로그램이 바뀐 말을 읽는다
 const announcer = document.createElement('div');
 announcer.id = 'step-announce';
@@ -112,7 +111,6 @@ document.body.append(announcer);
 const announce = (text: string): void => { announcer.textContent = readFractions(text); };
 
 // ─── 상태 ────────────────────────────────────────────────────────
-let aiPanel: { sync(active: boolean, denomA?: number, denomB?: number, itemName?: string): void; dispose(): void } | undefined;
 let sharedAudioCtx: AudioContext | undefined;
 let { unit: selectedUnitId, pair: customPair } = lessonFromAddress();
 let randomPairIdx = 0;
@@ -127,7 +125,6 @@ let patternMode = false;
 let myChoices: Record<Poll, Choice | null> = { first: null, again: null, transfer: null };
 let confidence: Record<'first' | 'again', ConfidenceLevel> = { first: '', again: '' };
 let reasonSelected = '';
-let aiLinkedCardTitle = '';
 let tries: Record<Poll, string> = { first: '', again: '', transfer: '' }; // 고른 답을 차례로 적은 것. 예: 'DBA'
 let cut = 0; // 실험 1: 0 자르기 전, 1 똑같이 나눔, 2 포갬
 let people = 0; // 실험 2: 바꾼 사람 수. 0이면 아직 바꾸지 않음
@@ -318,7 +315,6 @@ function closeQr() {
 }
 
 function resetSession(keepUnit = false, keepStamps = false) {
-  aiPanel?.dispose();
   stopSpeech();
   stopTalkCountdown();
   at = 1;
@@ -340,7 +336,6 @@ function resetSession(keepUnit = false, keepStamps = false) {
   myChoices = { first: null, again: null, transfer: null };
   confidence = { first: '', again: '' };
   reasonSelected = '';
-  aiLinkedCardTitle = '';
   tries = { first: '', again: '', transfer: '' };
   cut = people = realDenom = 0;
   filledPieces = 1;
@@ -735,7 +730,6 @@ function renderThinkPhase(): string {
     ${asked || teacherToolsUsed ? `<div class="after">${asked ? `<div class="followup-zone">
         <h3>왜 그렇게 생각했나요?</h3>
         <div class="reason-bubble-list">${reasonCards.map((label, i) => `<button type="button" data-reason="${i}" class="reason-bubble-btn" aria-label="${label}" aria-pressed="${reasonSelected === String(i)}"><span class="student-bubble">${reasonStudentBubbles[i]}</span></button>`).join('')}</div>
-        ${aiLinkedCardTitle ? `<p class="ai-linked-badge">AI 추천 연결: <strong>${aiLinkedCardTitle}</strong></p>` : ''}
       </div>${renderConfidencePicker('first')}` : ''}
       <div class="next-step-bar">${mainButton('직접 실험하러 가기 →', 'next')}</div>
     </div>` : ''}
@@ -1157,8 +1151,6 @@ function render(focus = false) {
     '<footer>활동 내용은 현재 브라우저 메모리에만 머물며 외부로 전송·저장되지 않습니다.<p class="ys-credit">© 2026 엽쌤. All rights reserved. · <a href="https://gmlduqzhd123-lab.github.io/YScode/">엽쌤의 다른 앱 보기 →</a></p></footer>',
   ].join('');
 
-  const [fA, fB] = activeDenominators().first;
-  aiPanel?.sync(phase === 'think', fA, fB, selectedUnitId === 'M01' && !customPair ? '리본' : snackName());
   // 분수를 위아래로 쌓아 높이를 정한 뒤에 초점을 옮긴다. 나중에 쌓으면 그만큼 화면이 밀린다.
   stackFractions();
   if (focus) {
@@ -1558,7 +1550,6 @@ app.addEventListener('click', async event => {
   // 생각 이유 말풍선 선택
   if (button.dataset.reason !== undefined) {
     reasonSelected = button.dataset.reason;
-    aiLinkedCardTitle = '';
     playSound('click');
     render();
     return;
@@ -1817,22 +1808,9 @@ if (new URLSearchParams(window.location.search).get('scale') === 'large') docume
 render();
 
 // 게시된 주소(/Thinking/)에서만 오프라인 열기를 준비한다. 실패해도 수업에는 영향이 없다.
-if (import.meta.env.BASE_URL !== '/' && !aiEnabled) {
+if (import.meta.env.BASE_URL !== '/') {
   window.addEventListener('load', () => {
     const base = import.meta.env.BASE_URL;
     navigator.serviceWorker?.register(`${base}sw.js`, { scope: base, updateViaCache: 'none' }).catch(() => {});
-  });
-}
-
-if (aiEnabled) {
-  void import('./lesson-ai-panel').then(({ createLessonAiPanel }) => {
-    aiPanel = createLessonAiPanel(app, (cardId, cardTitle) => {
-      const mapped = cardId === 'A' ? '0' : cardId === 'B' ? '1' : '2';
-      reasonSelected = mapped;
-      aiLinkedCardTitle = cardTitle;
-      render();
-    });
-    const [fA, fB] = activeDenominators().first;
-    aiPanel.sync(phase === 'think', fA, fB, selectedUnitId === 'M01' && !customPair ? '리본' : snackName());
   });
 }

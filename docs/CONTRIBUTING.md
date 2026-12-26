@@ -48,7 +48,7 @@ Vite 개발 서버가 `http://127.0.0.1:5173`에서 시작됩니다.
 
 - 반응형 레이아웃을 기본으로 합니다.
 - 다크 모드는 `prefers-color-scheme: dark` 미디어 쿼리를 사용합니다.
-- 페이지별 CSS 파일을 분리합니다 (`style.css`, `lesson.css`, `lesson-ai.css`).
+- 페이지별 CSS 파일을 분리합니다 (`style.css`, `lesson.css`).
 
 ### 주석
 
@@ -81,9 +81,6 @@ npm run test:browser
 
 # M1 수업 흐름 E2E 테스트
 npm run test:lesson
-
-# M2 AI 수업 흐름 E2E 테스트
-npm run test:lesson-ai
 
 # AI 홀드아웃 smoke 테스트
 npm run test:ai

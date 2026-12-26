@@ -21,7 +21,6 @@ export default defineConfig({
       input: {
         main: resolve(import.meta.dirname, 'index.html'),
         lesson: resolve(import.meta.dirname, 'lesson.html'),
-        lessonAi: resolve(import.meta.dirname, 'lesson-ai.html'),
       },
     },
   },
