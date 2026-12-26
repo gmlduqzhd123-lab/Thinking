@@ -117,7 +117,8 @@ Thinking/
 │   │   ├── m02.ts          # M02 단위분수 심화 비교 (1/4 vs 1/7)
 │   │   └── m03.ts          # M03 단위분수 응용 비교 (1/2 vs 1/6)
 │   ├── style.css           # M0 스타일
-│   └── lesson.css          # 수업 페이지 스타일
+│   ├── lesson.css          # 수업 페이지 스타일
+│   └── lesson-ai.css       # AI 시험판에만 쓰는 스타일
 ├── scripts/                # 빌드·테스트·배포 스크립트
 ├── tests/                  # 단위 테스트 (.test.mjs)
 ├── docs/                   # 문서·검증 기록

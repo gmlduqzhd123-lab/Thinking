@@ -168,27 +168,38 @@ try {
     await page.click('button[data-reason="0"]');
     await page.screenshot({ path: `${SCREENSHOTS_DIR}/${vp.name}-lesson-first.png`, fullPage: true });
 
-    // 2단계: 직접 실험하기 (조각 포개기 + 인원 바꾸기)
-    await page.click('button[data-action="next"]');
-    await page.click('button[data-action="toggle-overlap"]');
-    await page.click('button[data-quick-denom="8"]');
-    lessonHScroll ||= await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
-    await page.screenshot({ path: `${SCREENSHOTS_DIR}/${vp.name}-lesson-inquiry3.png`, fullPage: true });
+    // 화면이 바뀐 바로 뒤에 이어서 누른 것은 앱이 받지 않으므로(톡톡 두 번 누르기 막기) 한 박자 쉬고 누른다
+    const tap = async selector => { await page.waitForTimeout(620); await page.click(selector); };
+    const look = async name => {
+      lessonHScroll ||= await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
+      await page.screenshot({ path: `${SCREENSHOTS_DIR}/${vp.name}-lesson-${name}.png`, fullPage: true });
+    };
 
-    // 3단계: 다시 점검하기 (재선택 + 응용 문제 + 미니게임)
-    await page.click('button[data-action="next"]');
-    await page.click('button[data-pick-poll="again"][data-pick-choice="A"]');
-    await page.click('button[data-pick-poll="transfer"][data-pick-choice="B"]');
-    await page.click('[data-fold-title="games"]');
-    await page.click('button[data-duel-round="0"][data-duel-pick="right"]');
-    lessonHScroll ||= await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
-    await page.screenshot({ path: `${SCREENSHOTS_DIR}/${vp.name}-lesson-preview.png`, fullPage: true });
+    // 2단계: 직접 실험하기 (똑같이 자르기 → 포개기 → 사람 늘리기)
+    await tap('button[data-action="next"]');
+    await tap('#go');
+    await tap('#go');
+    await look('inquiry');
+    await tap('#go');
+    for (let i = 0; i < 5; i++) await page.click('button[data-action="more"]');
+    await look('inquiry3');
 
-    // 4단계: 오늘의 발견 (내 생각의 성장 카드 + 빈칸 완성)
-    await page.click('button[data-action="next"]');
-    await page.click('button[data-action="toggle-notebook-blank"]');
-    lessonHScroll ||= await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
-    await page.screenshot({ path: `${SCREENSHOTS_DIR}/${vp.name}-lesson-memory.png`, fullPage: true });
+    // 3단계: 다시 점검하기 (다시 고르기 → 응용 문제)
+    await tap('#go');
+    await tap('button[data-pick-poll="again"][data-pick-choice="A"]');
+    await look('again');
+    await tap('#go');
+    await tap('button[data-pick-poll="transfer"][data-pick-choice="B"]');
+    await look('preview');
+
+    // 4단계: 오늘의 발견 (빈칸 완성 → 생각이 자란 길 → 놀이 하나)
+    await tap('#go');
+    await tap('[data-rule-choice="smaller"]');
+    await look('memory');
+    await tap('#more-btn');
+    await tap('[data-side="2"]');
+    await tap('button[data-duel-round="0"][data-duel-pick="right"]');
+    await look('game');
 
     console.log(`  전 단계 가로 스크롤: ${lessonHScroll ? '❌ 있음' : '✅ 없음'}`);
     console.log(`  JS 에러: ${errors.length === 0 ? '✅ 없음' : `❌ ${errors.join(', ')}`}`);

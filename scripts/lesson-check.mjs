@@ -38,37 +38,41 @@ try {
   await page.click('button[data-action="fill-sample"][data-target-poll="first"]');
   assert.match(await page.locator('.class-poll-status').innerText(), /집계 완료/);
 
-  // 2단계: 직접 실험하기 (내가 고른 생각 연결 + 실험 1 조각 포개기 + 실험 2 인원 바꾸기)
+  // 2단계: 직접 실험하기. 화면마다 할 일이 하나: 똑같이 자르기 → 포개기 → 사람 늘리기
+  const go = page.locator('#go');
   await page.click('button[data-action="next"]');
-  assert.match(await page.locator('#step h2').innerText(), /직접 실험하기/);
-  assert.match(await page.locator('.hypothesis-banner').textContent(), /1\/5이 더 크다/);
-
-  await page.click('button[data-action="toggle-overlap"]');
-  assert.equal(await page.locator('.overlap-comparison').isVisible(), true);
-  assert.match(await page.locator('.overlap-comparison').innerText(), /발견 1/);
+  assert.match(await page.locator('#step h2').innerText(), /포개어 볼까요\?/);
+  assert.match(await page.locator('.lead').textContent(), /1\/5이 더 크다/);
+  await go.press('Enter');
+  await go.press('Enter');
+  assert.equal(await page.locator('.overlay').isVisible(), true);
+  assert.match(await page.locator('.found').textContent(), /덜 나눈 1\/3 조각이 더 길어요/);
+  await go.press('Enter');
 
   // 처음에는 위쪽 막대와 같은 3명에서 시작한다
+  assert.match(await page.locator('#step h2').innerText(), /한 조각은 어떻게 될까요\?/);
   for (let i = 3; i < 12; i++) await page.getByRole('button', { name: '한 명 늘리기' }).click();
   assert.equal(await page.getByRole('button', { name: '한 명 늘리기' }).isDisabled(), true);
-  assert.match(await page.locator('#explore-denom-output').innerText(), /12명이 나눔/);
-  assert.equal(await page.locator('.fraction').last().locator('svg').getAttribute('aria-label').then(s => s.includes('12분의 1')), true);
+  assert.equal(await page.locator('.stepper output').innerText(), '12명');
+  assert.match(await page.locator('.lanes .cells').last().getAttribute('aria-label'), /12분의 1/);
 
-  // 3단계: 다시 점검하기 (행동 즉시 정답/힌트 피드백, 응용 문제는 B가 정답)
-  await page.click('button[data-action="next"]');
-  assert.match(await page.locator('#step h2').innerText(), /다시 점검하기/);
+  // 3단계: 다시 점검하기 (한 화면에 문제 하나, 고르면 바로 확인, 응용 문제는 B가 정답)
+  await go.press('Enter');
+  assert.match(await page.locator('#step h2').textContent(), /1\/3과 1\/5/);
   await page.click('button[data-pick-poll="again"][data-pick-choice="A"]');
-  assert.match(await page.locator('#step').innerText(), /정답이에요/);
+  assert.match(await page.locator('.verdict').innerText(), /맞아요!/);
+  await go.press('Enter');
+  assert.match(await page.locator('#step h2').textContent(), /이번에는/);
+  await page.locator('button[data-pick-poll="transfer"][data-pick-choice="B"]').press('Enter');
+  assert.match(await page.locator('.verdict').innerText(), /맞아요!/);
 
-  await page.click('button[data-pick-poll="transfer"][data-pick-choice="B"]');
-
-  // 4단계: 오늘의 발견 (도착 즉시 열리는 성장 카드 + 한 줄 규칙 빈칸 완성)
-  await page.click('button[data-action="next"]');
-  assert.match(await page.locator('#step h2').innerText(), /오늘의 발견/);
-  assert.equal(await page.locator('.solo-report-card').isVisible(), true);
-  assert.match(await page.locator('.solo-report-card').innerText(), /최고예요/);
-
-  await page.click('button[data-action="toggle-notebook-blank"]');
-  assert.match(await page.locator('.notebook-blank').innerText(), /작아집니다/);
+  // 4단계: 오늘의 발견 (규칙 한 문장 완성 → 생각이 자란 길)
+  await go.press('Enter');
+  assert.match(await page.locator('.step-pill.current').innerText(), /오늘의 발견/);
+  assert.equal(await page.locator('.boxes').isVisible(), false);
+  await page.locator('[data-rule-choice="smaller"]').press('Enter');
+  assert.equal(await page.locator('.blank').innerText(), '작아집니다');
+  assert.equal(await page.locator('.box.right').count(), 2);
 
   // 새로고침 및 bfcache(pageshow) 시 메모리 초기화 검증
   await page.reload();
