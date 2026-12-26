@@ -999,11 +999,20 @@ function renderMenu(): string {
       <p>수업</p>
       ${phase === 'start' ? '' : menuItem('tools', '선생님 도구', 'data-action="open-tools"', teacherToolsUsed)}
       ${phase === 'think' ? menuItem('hint', '눈금 힌트', 'data-action="toggle-spoiler"', spoilerPreview) : ''}
-      ${menuItem('qr', 'QR 보여 주기', 'id="qr-share-btn" data-action="toggle-qr-modal"')}
+      ${phase === 'start' ? '' : menuItem('qr', 'QR 보여 주기', 'id="qr-share-btn" data-action="toggle-qr-modal"')}
       ${menuItem('sound', '효과음', 'id="sound-toggle"', soundEnabled)}
-      ${installHidden() ? '' : menuItem('install', '앱 설치', 'data-action="ys-install"')}
+      ${phase === 'start' || installHidden() ? '' : menuItem('install', '앱 설치', 'data-action="ys-install"')}
     </div>
   </details>`;
+}
+
+/** 첫 화면에서는 앱 설치와 QR을 맨 위에 바로 보인다(엽쌤 앱 공통). 1~4단계는 단계 표시 자리라 메뉴에 둔다. */
+function renderTopActions(): string {
+  return `<div class="top-acts">
+    ${installHidden() ? '' : '<button type="button" class="top-btn" data-action="ys-install" aria-label="앱 설치"><span>앱 </span>설치</button>'}
+    <button type="button" class="top-btn" id="qr-share-btn" data-action="toggle-qr-modal" aria-label="QR 보여 주기">QR</button>
+    ${renderMenu()}
+  </div>`;
 }
 
 function renderPageHeader(): string {
@@ -1016,7 +1025,7 @@ function renderPageHeader(): string {
   return `<header data-at="${now}">
     <h1>${LOGO}생각의 갈림길</h1>
     ${now ? `<button type="button" class="home-btn" data-action="home"><i>← </i><span>다른 </span>이야기</button><nav aria-label="탐구 4단계 진행">${steps}</nav>` : ''}
-    ${renderMenu()}
+    ${now ? renderMenu() : renderTopActions()}
   </header>`;
 }
 

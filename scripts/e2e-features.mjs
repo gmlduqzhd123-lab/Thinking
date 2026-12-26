@@ -935,7 +935,7 @@ async function testThinkOrder(browser) {
   log('첫 화면과 1단계: 큰글씨·두 자리 분수에서도 글씨가 단추 안에 들어가고 서로 겹치지 않음', spills.length === 0, spills.join(', '));
 }
 
-/** 첫 화면은 이야기 고르기 하나만 묻고, 나머지 기능은 메뉴에 모은다. 주소에 이야기가 있으면(QR) 바로 질문으로 간다. */
+/** 첫 화면은 이야기 고르기 하나만 묻고, 맨 윗줄에 앱 설치·QR을 두며 나머지 기능은 메뉴에 모은다. 주소에 이야기가 있으면(QR) 바로 질문으로 간다. */
 async function testStartScreen(browser) {
   const bad = [];
   const say = (ok, text) => { if (!ok) bad.push(text); };
@@ -958,7 +958,7 @@ async function testStartScreen(browser) {
           answer: /더 (크|작|길)|[<>=]/.test(document.querySelector('#step').innerText),
         };
       });
-      say(first.title === '어떤 이야기로 생각해 볼까요?' && first.controls.length === 5 && first.controls[0] === '메뉴' && first.pictures === 3 && !first.answer, `${at} 첫 화면 ${JSON.stringify(first)}`);
+      say(first.title === '어떤 이야기로 생각해 볼까요?' && first.controls.length === (board ? 6 : 7) && first.controls.join().startsWith(board ? 'QR,메뉴,' : '앱설치,QR,메뉴,') && first.pictures === 3 && !first.answer, `${at} 첫 화면 ${JSON.stringify(first)}`);
       say(width === 390 && height === 664 || first.bottom <= height, `${at} 단추 끝 ${Math.round(first.bottom)}px`);
 
       // 카드를 누르면 그 이야기의 질문이 맨 위부터 열리고, 읽는 자리도 질문으로 간다
