@@ -151,8 +151,9 @@ h2, h3, p, figcaption, button { word-break: keep-all; }
 
 nav { display: flex; gap: 4px; }
 .home-btn { justify-self: start; }
-.menu { grid-column: 3; justify-self: end; }
-.home-btn, .menu > summary {
+.menu, .top-acts { grid-column: 3; justify-self: end; }
+.top-acts { display: flex; gap: 6px; }
+.home-btn, .top-btn, .menu > summary {
   min-height: 44px;
   padding: 0 0.95em;
   border: 1.5px solid var(--lesson-border);
@@ -167,7 +168,7 @@ nav { display: flex; gap: 4px; }
 .home-btn i { font-style: normal; }
 .menu > summary { list-style: none; }
 .menu > summary::-webkit-details-marker { display: none; }
-.home-btn:hover:not(:disabled), .menu > summary:hover { background: var(--lesson-secondary-hover); }
+.home-btn:hover:not(:disabled), .top-btn:hover:not(:disabled), .menu > summary:hover { background: var(--lesson-secondary-hover); }
 
 /* 단계: 지금 단계만 이름을 보이고 나머지는 숫자만 둔다. 누르는 넓이는 보이는 동그라미보다 넓다. */
 .step-pill { min-width: 44px; padding: 0; background: none; color: var(--lesson-text-muted); font-weight: 700; }
@@ -928,6 +929,9 @@ button[data-reason][aria-pressed="true"] {
   .start-foot ol { display: none; }
   .start-foot button { width: 100%; }
   .home-btn, .menu > summary { padding: 0 0.8em; }
+  .top-acts { gap: 4px; }
+  .top-btn, .top-acts .menu > summary { min-width: 44px; padding: 0 0.6em; text-align: center; }
+  .top-btn span { display: none; }
   .home-btn span, header:not([data-at="1"]) .home-btn i { display: none; }
   nav { gap: 0; }
   .step-pill { min-width: min(44px, 10vw); }
@@ -1225,7 +1229,7 @@ button.box:hover:not(:disabled) { background: var(--lesson-secondary-hover); }
   body { color: #000; background: #fff; font-size: 1rem; }
   main, :root[data-scale="large"] main { max-width: none; padding: 0; }
   #step { border: 0; padding: 0 !important; page-break-inside: auto; }
-  button, nav, .menu, .road, .confetti-burst, .teacher-dock-zone, .teacher-talk-banner, .confidence-btns, .visual-toolbar, .qr-modal-box, .words, .foot, .result > .found, .result > .lead, #error:empty, footer { display: none !important; }
+  button, nav, .menu, .top-acts, .road, .confetti-burst, .teacher-dock-zone, .teacher-talk-banner, .confidence-btns, .visual-toolbar, .qr-modal-box, .words, .foot, .result > .found, .result > .lead, #error:empty, footer { display: none !important; }
   .print-only { display: block; }
   .screen { display: block; min-height: 0; }
   .side:has(+ .result) { display: none; }
