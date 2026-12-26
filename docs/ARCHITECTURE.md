@@ -11,13 +11,11 @@ graph TD
     subgraph 페이지
         A["index.html<br/>(M0 기술 검증)"]
         B["lesson.html<br/>(M1 기본 수업)"]
-        C["lesson-ai.html<br/>(M2 AI 수업)"]
     end
 
     subgraph 진입점
         D["main.ts<br/>(M0 앱)"]
         E["lesson.ts<br/>(수업 렌더러)"]
-        F["lesson-ai-panel.ts<br/>(AI 패널)"]
     end
 
     subgraph 핵심 모듈
@@ -41,18 +39,12 @@ graph TD
 
     A --> D
     B --> E
-    C --> E
-    E --> F
     E --> G
     E --> J
     D --> H
     D --> L
     D --> N
     D --> J
-    F --> H
-    F --> L
-    F --> N
-    F --> J
     K --> H
     K --> I
     K --> L
@@ -81,15 +73,6 @@ AI 없이 4단계 수업 흐름만 사용하는 교사용 수업 도구입니다
 - 이유 카드 선택
 - 짝 토론 타이머
 - 결과 인쇄
-
-### M2 — AI 수업 (`lesson-ai.html` → `lesson.ts` + `lesson-ai-panel.ts`)
-
-M1의 수업 흐름에 AI 후보 추천 패널을 추가한 페이지입니다.
-
-- M1의 모든 기능 포함
-- AI 후보 패널: 교사가 일반적인 개념 설명을 입력하면 가장 관련도 높은 탐구 카드를 AI가 추천
-- 교사 확인 버튼: AI 추천을 교사가 수동으로 승인해야 수업에 반영
-- 판단 보류 시 사유 표시
 
 ---
 
@@ -190,7 +173,7 @@ flowchart TD
 
 - AI는 탐구 카드를 "후보"로만 제시합니다. 최종 수업 결정은 교사가 합니다.
 - 판단 보류(hold) 시 사유를 명시하여 교사가 맥락에 맞게 판단할 수 있도록 합니다.
-- 교사 확인 버튼을 눌러야 AI 추천이 수업에 반영됩니다.
+- AI 추천은 기술 검증 페이지에만 있으며, 수업 화면에는 들어가지 않습니다.
 
 ### 5. 메인↔Worker 계약 검증
 
@@ -204,8 +187,7 @@ flowchart TD
 | 파일 | 역할 |
 |------|------|
 | `main.ts` | M0 기술 검증 페이지 진입점. Worker 생성·통신·UI 렌더링 |
-| `lesson.ts` | M1/M2 수업 렌더러. 4단계 수업 흐름·투표·차트·타이머·인쇄 |
-| `lesson-ai-panel.ts` | M2 AI 후보 패널 UI. Worker 통신·상태 관리·교사 확인 |
+| `lesson.ts` | 수업 렌더러. 4단계 수업 흐름·투표·차트·타이머·인쇄 |
 | `lesson-core.ts` | 수업 핵심 로직. 참여자 파싱·투표 검증·비율 계산·분수 세그먼트 |
 | `ai.worker.ts` | Web Worker. 모델 로드·임베딩 생성·유사도 계산·판단 호출 |
 | `judge.ts` | AI 판단 로직. 보류 규칙 배열·유사도 임계값·정렬·판정 |
@@ -218,4 +200,3 @@ flowchart TD
 | `units/m01.ts` | M01 단위분수 비교 단원 설정. 카드·예시·분모 쌍·보류 패턴·임계값 |
 | `style.css` | M0 페이지 스타일 |
 | `lesson.css` | 수업 페이지 스타일 (반응형·다크 모드) |
-| `lesson-ai.css` | AI 시험판(`lesson-ai.html`)에만 쓰는 스타일 |

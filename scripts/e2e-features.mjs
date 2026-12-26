@@ -2812,47 +2812,6 @@ async function testRememberedSettings(browser) {
   await darkContext.close();
 }
 
-async function testLessonAiPanelFeatures(browser) {
-  const page = await browser.newPage();
-  const errors = [];
-  page.on('pageerror', e => errors.push(e.message));
-  page.on('console', m => { if (m.type() === 'error' && !m.text().includes('404 (Not Found)')) errors.push(m.text()); });
-
-  // 1단계(think)에서 바로 로컬 AI 패널이 활성화됨
-  await page.goto(`${BASE}lesson-ai.html?topic=1`, { waitUntil: 'domcontentloaded' });
-  await page.locator('#lesson-ai-panel').waitFor();
-
-  const countText = await page.locator('#lesson-ai-count').textContent();
-  log('AI 보조 수업 패널 글자 수 카운터 표시', countText === '0/160자', `"${countText}"`);
-
-  await page.click('button[data-ai-chip="0"]');
-  const chipValue = await page.locator('#lesson-ai-query').inputValue();
-  log('재미 개선 #10: AI 보조 수업 패널 자주 나오는 학생 생각 1클릭 칩 입력 작동', chipValue.includes('1/5 한 조각이 더 길다고'), `"${chipValue}"`);
-
-  await page.locator('#lesson-ai-query').fill('분모가 크면 조각도 크다고 생각해요');
-  const updatedCount = await page.locator('#lesson-ai-count').textContent();
-  const kwHighlightText = await page.locator('#ai-keyword-highlights').textContent();
-  log('AI 보조 수업 패널 글자 수 실시간 갱신 및 개념 단서(고도화 #10) 하이라이트', updatedCount === '19/160자' && (kwHighlightText?.includes('분모') ?? false), `"${updatedCount}"`);
-
-  const progressExists = await page.locator('#lesson-ai-progress').count() > 0;
-  log('AI 보조 수업 패널 진행률 바 DOM 존재', progressExists);
-
-  await page.click('.ai-coaching-preview summary');
-  await page.click('button[data-pick-poll="first"][data-pick-choice="A"]');
-  const coachingStillOpen = await page.locator('.ai-coaching-preview'). evaluate(el => el.hasAttribute('open'));
-  const coachingCount = await page.locator('.ai-coaching-card').count();
-  const counterExampleCount = await page.locator('.coaching-counter').count();
-  log('추가 개발 #10 & 고도화 #10: 교사용 3단계 발문 코칭 및 맞춤 반례 힌트 제공·열림 상태 유지', coachingCount === 3 && counterExampleCount === 3 && coachingStillOpen, `${coachingCount}개 카드 시나리오`);
-
-  await pickStory(page, 'button[data-unit-id="M02"]');
-  const m02ChipText = await page.locator('button[data-ai-chip="0"]').textContent();
-  log('추가보완 #5: 단원 전환(M02: 1/4 vs 1/7) 시 로컬 AI 패널 예시 칩·발문 가이드 문맥 자동 동기화', m02ChipText?.includes('1/7') ?? false, `"${m02ChipText?.trim()}"`);
-
-  log('AI 보조 수업 JS 에러 없음', errors.length === 0, errors.length > 0 ? errors.join('; ') : '');
-
-  await page.close();
-}
-
 // ─── 실행 ──────────────────────────────────────────────────────
 const browserPath = process.env.M0_BROWSER_PATH || [
   'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
@@ -2900,7 +2859,6 @@ try {
   await testKeyboardStaysPut(browser);
   await testResultReview(browser);
   await testRememberedSettings(browser);
-  await testLessonAiPanelFeatures(browser);
 } finally {
   await browser.close();
 }

@@ -34,8 +34,8 @@ function checkBundleSizes() {
     throw new Error('dist/assets 디렉토리가 없습니다. 먼저 npm run build를 실행하세요.');
   }
   const files = readdirSync(assetsDir);
-  const lessonJs = files.find(f => /^lesson-(?!ai-panel).+\.js$/.test(f));
-  const lessonCss = files.find(f => /^lesson-(?!ai-panel).+\.css$/.test(f));
+  const lessonJs = files.find(f => /^lesson-.+\.js$/.test(f));
+  const lessonCss = files.find(f => /^lesson-.+\.css$/.test(f));
   const duplicateJsep = files.find(f => /^ort-wasm-simd-threaded\.jsep-[\w-]+\.wasm$/.test(f));
 
   if (!lessonJs || !lessonCss) {
@@ -93,7 +93,6 @@ function checkSharedOriginAndProductionCopy() {
   const uiFiles = [
     join(ROOT, 'index.html'),
     join(ROOT, 'lesson.html'),
-    join(ROOT, 'lesson-ai.html'),
     ...collectFiles(srcDir),
   ];
   const devDraftRegex = /개발판|개발 전용|개발용|미완료|승인 전|검수 전|사용하지 마세요/;
@@ -171,7 +170,6 @@ try {
   runStep('모바일·태블릿 5종 뷰포트 호환성 E2E (mobile-check)', 'node', ['scripts/mobile-check.mjs'], { TEST_URL: BASE_URL.replace(/\/$/, '') });
   runStep('오프라인 열기 및 다른 앱 자료 보호 E2E (offline-check)', 'node', ['scripts/offline-check.mjs']);
   if (WITH_AI) {
-    runStep('수업 로컬 AI E2E (lesson-ai-check)', 'node', ['scripts/lesson-ai-check.mjs'], { TEST_URL: BASE_URL });
     runStep('M0 브라우저 기술 검증 E2E (browser-check)', 'node', ['scripts/browser-check.mjs'], { TEST_URL: BASE_URL });
   }
   console.log('\n🎉 모든 통합 무결성 검증을 통과했습니다 (임시 프리뷰 서버 즉시 종료).');

@@ -46,7 +46,7 @@ try {
   const v1 = stage('v1');
   // 새 버전: 수업 JS 내용과 이름이 바뀐 다음 게시본
   const assets = await readdir(join(dist, 'assets'));
-  const oldJs = assets.find(f => /^lesson-(?!ai-panel).+\.js$/.test(f));
+  const oldJs = assets.find(f => /^lesson-.+\.js$/.test(f));
   await writeFile(join(dist, 'assets', 'lesson-NEXTVER1.js'), `${await readFile(join(dist, 'assets', oldJs), 'utf8')}\n;document.documentElement.dataset.next='1';`);
   await writeFile(join(dist, 'lesson.html'), (await readFile(join(dist, 'lesson.html'), 'utf8')).replaceAll(oldJs, 'lesson-NEXTVER1.js'));
   const v2 = stage('v2');
