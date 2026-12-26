@@ -35,7 +35,7 @@ function checkBundleSizes() {
   }
   const files = readdirSync(assetsDir);
   const lessonJs = files.find(f => /^lesson-(?!ai-panel).+\.js$/.test(f));
-  const lessonCss = files.find(f => /^lesson-.+\.css$/.test(f));
+  const lessonCss = files.find(f => /^lesson-(?!ai-panel).+\.css$/.test(f));
   const duplicateJsep = files.find(f => /^ort-wasm-simd-threaded\.jsep-[\w-]+\.wasm$/.test(f));
 
   if (!lessonJs || !lessonCss) {

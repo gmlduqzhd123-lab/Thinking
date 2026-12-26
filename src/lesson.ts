@@ -6,9 +6,9 @@ import { topic as m03 } from './units/m03';
 import './lesson.css';
 import { loadSettings, saveSetting } from './settings';
 import { askDialog, installHidden, openInstall } from './ys-kit';
-import { ICONS, LOGO, UNIT_ICONS } from './lesson-icons';
+import { EXPERIMENT_TILES, EXTRA_TILES, ICONS, LOGO, PERSON, UNIT_ICONS } from './lesson-icons';
 import { createLessonQrSvg, copyLessonUrl } from './lesson-share';
-import { barFractionSvg, barPart, renderChocolate, renderFlagNumberLineSvg, type VisualModel } from './lesson-svg';
+import { barFractionSvg, renderChocolateSvg, renderClockSvg, renderFlagNumberLineSvg, renderOverlaySvg, type VisualModel } from './lesson-svg';
 
 // 수업 화면은 제목·분모만 쓴다. AI 예문 등 나머지 단원 자료는 묶음 파일에 넣지 않는다.
 const TOPICS = [m01, m02, m03];
@@ -25,6 +25,8 @@ type DuelRound = { id: number; leftDenom: number; rightDenom: number; answer: Du
 // ─── 상수 ────────────────────────────────────────────────────────
 // 이야기 고르기(시작 화면)가 0번이고, 화면에 적힌 1~4단계는 그대로 1~4번이다.
 const order: Phase[] = ['start', 'think', 'explore', 'check', 'result'];
+// '다음'과 '뒤로'로 넘기는 화면 차례. 2단계는 실험 두 개, 3단계는 문제 두 개를 한 화면에 하나씩 보여 준다.
+const SCREENS: readonly Phase[] = ['start', 'think', 'explore', 'explore', 'check', 'check', 'result'];
 const phaseLabels: Record<Phase, string> = {
   start: '이야기 고르기',
   think: '생각 고르기',
@@ -69,7 +71,6 @@ const DEFAULT_DUEL_ROUNDS: DuelRound[] = [
 ];
 const EXTRA_BATTLE_ROUND: DuelRound = { id: 3, leftDenom: 5, rightDenom: 10, answer: 'left' };
 
-const QUICK_DENOMS = [2, 3, 5, 8, 12] as const;
 const TRAIN_POOLS: readonly (readonly [number, number, number])[] = [
   [6, 2, 9],
   [8, 3, 11],
@@ -95,9 +96,20 @@ const reasonStudentBubbles = [
   '"원래 전체 크기가 같은지 봐야 해요"',
 ] as const;
 
+const LETTER = '"같은 전체를 더 많이 나눌수록 한 조각의 크기는 작아지기 때문이야!"';
+const CONFETTI = '<div id="confetti-burst" class="confetti-burst" aria-hidden="true"><svg viewBox="0 0 600 28" preserveAspectRatio="none"><circle cx="45" cy="14" r="5" fill="#f59e0b"/><rect x="110" y="6" width="10" height="6" rx="2" fill="#3b82f6"/><circle cx="185" cy="18" r="6" fill="#10b981"/><rect x="260" y="5" width="12" height="6" rx="2" fill="#ec4899"/><circle cx="340" cy="16" r="5" fill="#8b5cf6"/><rect x="415" y="8" width="10" height="6" rx="2" fill="#f97316"/><circle cx="490" cy="12" r="6" fill="#06b6d4"/><rect x="550" y="6" width="10" height="6" rx="2" fill="#eab308"/></svg></div>';
+
 // ─── DOM ─────────────────────────────────────────────────────────
 const app = document.querySelector<HTMLElement>('#lesson-app')!;
 const aiEnabled = app.dataset.aiEnabled === 'true';
+// 화면을 다시 그려도 남아 있어야 화면 읽기 프로그램이 바뀐 말을 읽는다
+const announcer = document.createElement('div');
+announcer.id = 'step-announce';
+announcer.className = 'sr-only';
+announcer.setAttribute('role', 'status');
+announcer.setAttribute('aria-live', 'assertive');
+document.body.append(announcer);
+const announce = (text: string): void => { announcer.textContent = readFractions(text); };
 
 // ─── 상태 ────────────────────────────────────────────────────────
 let aiPanel: { sync(active: boolean, denomA?: number, denomB?: number, itemName?: string): void; dispose(): void } | undefined;
@@ -105,7 +117,9 @@ let sharedAudioCtx: AudioContext | undefined;
 let { unit: selectedUnitId, pair: customPair } = lessonFromAddress();
 let randomPairIdx = 0;
 let visualModel: VisualModel = 'bar';
-let phase: Phase = lessonFromAddress().asked ? 'think' : 'start';
+let at = lessonFromAddress().asked ? 1 : 0; // SCREENS에서 지금 화면
+let phase: Phase = SCREENS[at];
+let side = 0; // 곁가지 화면 번호: 다른 실험·더 해 보기의 1~5번째. 0이면 큰 길
 let soundEnabled = true;
 let ttsNote = '';
 let spoilerPreview = false;
@@ -114,19 +128,16 @@ let myChoices: Record<Poll, Choice | null> = { first: null, again: null, transfe
 let confidence: Record<'first' | 'again', ConfidenceLevel> = { first: '', again: '' };
 let reasonSelected = '';
 let aiLinkedCardTitle = '';
-let showOverlap = false;
-let showTrapExperiment = false;
-let showRealLife = false;
-let exploreTab: 'all' | 'core' | 'concept' | 'life' = 'core';
-let gamesOpen = false;
-let moreOpen = false;
+let tries: Record<Poll, string> = { first: '', again: '', transfer: '' }; // 고른 답을 차례로 적은 것. 예: 'DBA'
+let cut = 0; // 실험 1: 0 자르기 전, 1 똑같이 나눔, 2 포갬
+let people = 0; // 실험 2: 바꾼 사람 수. 0이면 아직 바꾸지 않음
 let teacherToolsOpen = false;
 let teacherToolsUsed = false;
-let fairCutAligned = false;
-let pinnedFlags: number[] = [];
-let exploreDenominator = 5;
-let exploreMoved = false;
 let filledPieces = 1;
+let fairCut = false;
+let pinnedFlags: number[] = [];
+let trapCut = false;
+let realDenom = 0; // 시계와 초콜릿을 나눈 수
 let duelRounds: DuelRound[] = DEFAULT_DUEL_ROUNDS.map(r => ({ ...r }));
 let duelPicks: Record<number, DuelPick | null> = { 0: null, 1: null, 2: null, 3: null };
 let duelStreak = 0;
@@ -137,7 +148,6 @@ let puzzleSetIdx = 0;
 let trainOrder: number[] = [];
 let mysteryDenomPick: number | null = null;
 let ruleChoice: RuleChoice = '';
-let notebookBlankRevealed = false;
 let friendLetterChoice: LetterChoice = '';
 let bridgeChoice: DuelPick | '' = '';
 let clearedUnits = new Set<string>();
@@ -266,12 +276,14 @@ function talkDuration(): number {
   return TALK_DURATIONS[talkDurationIdx % TALK_DURATIONS.length];
 }
 
-/** 1단계의 질문. 제목으로 크게 보이고 읽어주기에도 나온다. */
-function thinkQuestion(): string {
-  const [first, second] = activeDenominators().first;
-  const [a, b] = choiceOrder(first, second);
+/** 두 분수를 견주는 질문. 제목으로 크게 보이고, 1단계에서는 읽어주기에도 나온다. */
+function question([big, small]: readonly [number, number]): string {
+  const [a, b] = choiceOrder(big, small);
   return `1/${a}과 1/${b}, 어느 쪽이 더 클까요?`;
 }
+
+/** 같은 단계의 두 번째 화면(실험 2, 문제 2)인가 */
+const second = (): boolean => SCREENS[at - 1] === phase;
 
 /** 친구의 틀린 생각 */
 function storyLead(): string {
@@ -309,15 +321,17 @@ function resetSession(keepUnit = false, keepStamps = false) {
   aiPanel?.dispose();
   stopSpeech();
   stopTalkCountdown();
-  phase = 'think';
+  at = 1;
+  side = 0;
   if (!keepUnit) {
     // 화면을 떠났다 돌아오면 답은 비우되, 문제는 QR·공유 주소가 정한 것으로 되돌린다
     const asked = lessonFromAddress();
     ({ unit: selectedUnitId, pair: customPair } = asked);
-    if (!asked.asked) phase = 'start';
+    if (!asked.asked) at = 0;
     // 떠나기 전에 열어 둔 창(지울지 묻는 창, 설치 안내)이 남아 다른 문제로 바꾸지 않게 닫는다
     document.querySelectorAll<HTMLDialogElement>('dialog[open]').forEach(dialog => dialog.close());
   }
+  phase = SCREENS[at];
   if (!keepStamps) clearedUnits.clear();
   visualModel = 'bar';
   ttsNote = '';
@@ -327,17 +341,11 @@ function resetSession(keepUnit = false, keepStamps = false) {
   confidence = { first: '', again: '' };
   reasonSelected = '';
   aiLinkedCardTitle = '';
-  showOverlap = false;
-  showTrapExperiment = false;
-  showRealLife = false;
-  exploreTab = 'core';
-  gamesOpen = false;
-  moreOpen = false;
-  fairCutAligned = false;
-  pinnedFlags = [];
-  exploreDenominator = activeDenominators().first[1];
-  exploreMoved = false;
+  tries = { first: '', again: '', transfer: '' };
+  cut = people = realDenom = 0;
   filledPieces = 1;
+  fairCut = trapCut = false;
+  pinnedFlags = [];
   duelRounds = DEFAULT_DUEL_ROUNDS.map(r => ({ ...r }));
   duelPicks = { 0: null, 1: null, 2: null, 3: null };
   duelStreak = 0;
@@ -348,7 +356,6 @@ function resetSession(keepUnit = false, keepStamps = false) {
   trainOrder = [];
   mysteryDenomPick = null;
   ruleChoice = '';
-  notebookBlankRevealed = false;
   friendLetterChoice = '';
   bridgeChoice = '';
   pickedGroup = null;
@@ -373,7 +380,7 @@ function startStory(unit: string, pair: [number, number] | null) {
     selectedUnitId = unit;
     customPair = pair;
     resetSession(true, true);
-    goToStep(1);
+    goTo(1);
   });
 }
 
@@ -383,34 +390,12 @@ function snackName(): string {
   return '색테이프';
 }
 
-function bar(denominator: number, undividedPreview = false, model = visualModel): string {
-  return barFractionSvg(denominator, undividedPreview, {
-    snackName: snackName(),
-    patternMode,
-    visualModel: model,
-  });
+/** 1단계 눈금 힌트 그림 */
+function bar(denominator: number): string {
+  return barFractionSvg(denominator, { snackName: snackName(), patternMode, visualModel });
 }
 
-/** 응용 문제 그림. 조각 길이가 곧 정답이므로, 답을 고르기 전에는 자르지 않은 모형만 보여 준다. */
-function renderTransferVisual(dA: number, dB: number): string {
-  if (!myChoices.transfer) {
-    return `<p class="visual-toolbar transfer-note">먼저 답을 고르면 조각 그림이 나와요!</p>
-    <div class="bar-pair">${bar(dA, true)}${bar(dB, true)}</div>`;
-  }
-  return `<div class="visual-toolbar" role="group" aria-label="분수 모양 바꾸기">
-      <button type="button" data-action="toggle-model" class="secondary-btn visual-btn" aria-pressed="${visualModel === 'circle'}">${visualModel === 'circle' ? '막대 모양' : '원형 모양'}</button>
-      <button type="button" data-action="toggle-numberline" class="secondary-btn visual-btn" aria-pressed="${visualModel === 'numberline'}">수직선</button>
-      <button type="button" data-action="toggle-cup" class="secondary-btn visual-btn" aria-pressed="${visualModel === 'cup'}">주스 컵</button>
-    </div>
-    <div class="bar-pair">${bar(dA)}${bar(dB)}</div>`;
-}
-
-/** 처음 문제 그림. 답을 고른 뒤에 보여 준다. 2번에서 모양을 바꿔도 위쪽 높이가 달라지지 않게 늘 막대로 그린다. */
-function renderAgainVisual(dA: number, dB: number): string {
-  return myChoices.again ? `<div class="bar-pair again-visual">${bar(dA, false, 'bar')}${bar(dB, false, 'bar')}</div>` : '';
-}
-
-// ─── 선택지 및 피드백 렌더링 ────
+// ─── 선택지와 거수 투표 ─────────────────────────────────────────
 
 function correctChoiceForPoll(poll: Poll): Choice {
   const { first, transfer } = activeDenominators();
@@ -428,44 +413,6 @@ function choiceLabel(choice: Choice | null, dA: number, dB: number): string {
     D: '아직 잘 모르겠다',
   };
   return labels[choice];
-}
-
-/** 고른 뒤 맞고 틀림이 정해진 버튼과 설명 상자의 모양. 맞으면 채운 색과 ✓, 아니면 점선. */
-const pickedClass = (correct: boolean): string => correct ? 'solo-choice-selected choice-correct' : 'rule-card-wrong';
-const feedbackClass = (correct: boolean): string => correct ? 'feedback-correct' : 'feedback-hint';
-
-function renderChoiceButtons(poll: 'again' | 'transfer', dA: number, dB: number): string {
-  const selected = myChoices[poll];
-  const [leftD, rightD] = choiceOrder(dA, dB);
-  const labels = [
-    `A. 1/${leftD}이 더 크다`,
-    `B. 1/${rightD}이 더 크다`,
-    'C. 크기가 같다',
-    'D. 잘 모르겠다',
-  ];
-  // '잘 모르겠다'는 틀린 답이 아니어서 빨간색을 쓰지 않는다.
-  const cls = selected === null ? '' : selected === 'D' ? 'choice-unsure' : pickedClass(selected === correctChoiceForPoll(poll));
-  return `<div class="solo-choice-grid" role="group" aria-label="생각 선택 보기">
-    ${CHOICES.map((ch, i) =>
-      `<button type="button" data-pick-poll="${poll}" data-pick-choice="${ch}" class="solo-choice-btn ${selected === ch ? cls : ''}" aria-pressed="${selected === ch}">${labels[i]}</button>`
-    ).join('')}
-  </div>`;
-}
-
-function renderInstantFeedback(poll: 'again' | 'transfer', dA: number, dB: number): string {
-  const selected = myChoices[poll];
-  if (!selected) return '';
-  const correctCh = correctChoiceForPoll(poll);
-  if (selected === correctCh) {
-    return `<p class="answer feedback-correct" role="status"><strong>정답이에요!</strong> 덜 나눈 <strong>1/${dA}</strong>이 <strong>1/${dB}</strong>보다 더 큽니다.</p>`;
-  }
-  if (selected === 'C') {
-    return `<p class="answer feedback-hint" role="status"><strong>다시 살펴볼까요?</strong> ${dA}등분과 ${dB}등분은 조각 크기가 달라요. 덜 나눈 <strong>1/${dA}</strong>이 더 큽니다.</p>`;
-  }
-  if (selected === 'D') {
-    return `<p class="answer feedback-hint" role="status"><strong>괜찮아요!</strong> 덜 나눌수록 한 조각이 커져서 <strong>1/${dA}</strong>이 더 큽니다.</p>`;
-  }
-  return `<p class="answer feedback-hint" role="status"><strong>다시 살펴볼까요?</strong> 더 많이 나눌수록 한 조각은 작아져요! <strong>1/${dA}</strong>(${correctCh}번)이 더 큽니다.</p>`;
 }
 
 function formatClassPollStatus(poll: Poll): string {
@@ -524,7 +471,7 @@ function renderLivePollChart(poll: Poll, dA: number, dB: number): string {
 }
 
 const CONFIDENCE_LABELS: Record<ConfidenceLevel, string> = {
-  '': '미선택',
+  '': '',
   low: '헷갈려요',
   mid: '조금 자신 있어요',
   high: '확신해요!',
@@ -585,8 +532,10 @@ function talkSummaryText(): string {
   return talkSecondsLeft > 0 || talkFinished ? ` · ${talkBellLabel()}` : '';
 }
 
-/** 질문 톡은 항상 보이고, 토론 벨·모둠 뽑기·거수 투표는 접히는 '선생님 도구' 한 곳에 모은다. */
-function renderTeacherTools(p: Step, pollsHtml = ''): string {
+/** 메뉴에서 '선생님 도구'를 켰을 때만 화면 아래에 나온다. 질문 톡은 늘 보이고 토론 벨·모둠 뽑기·거수 투표는 접힌다. */
+function teacherTools(pollsHtml = ''): string {
+  if (!teacherToolsUsed) return '';
+  const p = phase as Step;
   const groupBadge = pickedGroup !== null
     ? `<span id="picked-group-badge" class="picked-group-badge" role="status">발표: <strong>${pickedGroup}모둠</strong>! · 말틀: <em>"${talkFrames[p]}"</em></span>`
     : '';
@@ -669,7 +618,78 @@ function renderOptionalClassPoll(poll: Poll, dA: number, dB: number): string {
   </details>`;
 }
 
-// ─── 4단계 화면별 본문 ───────────────────────────────────────────
+// ─── 화면 조각: 막대·보기·아래 단추 ───────────────────────────────
+
+/** 같은 전체를 d칸으로 똑같이 나누고 앞에서 n칸을 칠한 막대. 'whole'이면 자르기 전 모습이다. 화면 읽기에는 label로 알린다. */
+const cells = (d: number, cls: string, label: string, n = 1): string =>
+  `<div class="cells ${cls}" role="img" aria-label="${label}">${Array.from({ length: d }, (_, i) => `<i${i < n ? ' class="on"' : ''}>${PERSON}</i>`).join('')}</div>`;
+
+const cutLabel = (d: number, n = 1): string => `똑같이 ${d}칸으로 나누어 ${n}칸을 칠한 막대, ${n}/${d}`;
+
+/** 분수 이름표와 막대 한 줄. 막대 위의 사람 그림이 몇 명이 나누는지 보여 준다. */
+const lane = (d: number, tone: string, whole = false, note = `${d}명이 나눠요`): string =>
+  `<div class="lane"><strong class="chip ${tone}">1/${d}</strong><span class="share">${note}</span>${cells(d, tone + (whole ? ' whole' : ''), whole ? `아직 자르지 않은 막대, ${d}명이 똑같이 나눌 예정` : cutLabel(d))}</div>`;
+
+/** 이 문제에서 분수마다 정해진 색. 1단계 표지판과 같아서 A는 파랑, B는 주황이다. [큰 분수, 작은 분수] 순서로 준다. */
+function tones([big, small]: readonly [number, number]): [string, string] {
+  return choiceOrder(big, small)[0] === big ? ['a', 'b'] : ['b', 'a'];
+}
+
+/** 화면에서 가장 먼저 눌러야 하는 파란 단추. 하나만 두고, 눌러서 이름이 바뀌어도 키보드 위치가 남도록 id를 붙인다. */
+const mainButton = (label: string, action: string, cls = ''): string =>
+  `<button type="button" id="go" data-action="${action}" class="primary-next-btn ${cls}">${label}</button>`;
+
+/** 제목 위의 '실험 1 ● ·'. 점을 누르면 그 화면으로 간다. */
+const progress = (word: string): string => `<div class="kicker" role="group" aria-label="${word} 고르기">${word} ${second() ? 2 : 1}${[0, 1].map(i => {
+  const screen = SCREENS.indexOf(phase) + i;
+  return `<button type="button" data-screen="${screen}" aria-label="${word} ${i + 1}" aria-current="${screen === at ? 'step' : 'false'}"></button>`;
+}).join('')}</div>`;
+
+/** '다른 실험 5가지'처럼 누르면 그림 단추 다섯 개가 펼쳐지는 칸. 고르면 곁가지 화면이 열린다. */
+const moreTiles = (label: string, tiles: readonly (readonly [string, string])[]): string =>
+  `<details class="more"><summary id="more-btn">${label}</summary><div class="tiles" role="group" aria-label="${label}">${tiles.map(([name, icon], i) =>
+    `<button type="button" data-side="${i + 1}" aria-current="${side === i + 1}">${icon}<span>${name.replace('친구', storyDilemmas[selectedUnitId].friend)}</span></button>`).join('')}</div></details>`;
+
+/** 곁가지 화면(다른 실험·더 해 보기)의 틀. 질문 하나, 그림 하나, 알게 된 것 한 줄, 단추 하나로 만든다. */
+type SideView = [question: string, picture: string, found: string, action?: string];
+const sideScreen = ([question, picture, found, action = '']: SideView, name: string, back: string, foot: string): string => `<div class="screen side">
+    <p class="kicker">${name}</p>
+    <h2 tabindex="-1">${question}</h2>
+    <div class="stage">${picture}<p class="found">${found}</p><div class="acts">${action}</div></div>
+    <div class="foot"><button type="button" data-action="side-back" class="secondary-btn">← ${back}</button>${foot}</div>
+    ${teacherTools()}
+  </div>`;
+
+const sideAction = (label: string, action: string, again = false): string =>
+  `<button type="button" data-action="${action}" class="act ${again ? 'secondary-btn' : ''}">${label}</button>`;
+
+/** 1단계에서 고른 답을 되짚는 말. 고르지 않았거나 '잘 모르겠다'면 비워 둔다. */
+function firstThought(): string {
+  const pick = myChoices.first;
+  if (!pick || pick === 'D') return '';
+  const [left, right] = choiceOrder(...activeDenominators().first);
+  return `처음에는 <strong>${pick === 'C' ? '크기가 같다' : `1/${pick === 'A' ? left : right}이 더 크다`}</strong>고`;
+}
+
+/** 보기 네 개. 1단계와 3단계가 같은 표지판을 쓴다. 3단계에서는 고른 답이 맞으면 굵은 선, 다시 볼 답이면 점선으로 두른다. */
+function renderFork(poll: Poll, road = '', tail = ''): string {
+  const { first, transfer } = activeDenominators();
+  const [left, right] = choiceOrder(...(poll === 'transfer' ? transfer : first));
+  const picked = myChoices[poll];
+  const whole = `${snackName()} ${selectedUnitId === 'M02' ? '1판을' : '1개를'}`;
+  const pick = (ch: Choice, body: string, cls = '') => {
+    const miss = poll !== 'first' && picked === ch && ch !== correctChoiceForPoll(poll);
+    const was = poll === 'again' && myChoices.first === ch ? '<em class="was">처음에 고른 답</em>' : '';
+    return `<button type="button" data-pick-poll="${poll}" data-pick-choice="${ch}" class="fork-btn ${cls}${miss ? ' miss' : ''}" aria-pressed="${picked === ch}"><b>${ch}${cls && was}</b>${body}${cls ? '' : was}<i class="ring"></i></button>`;
+  };
+  const sign = (ch: Choice, d: number) => pick(ch, `<strong>1/${d}</strong><span class="sharing"><span class="people" aria-hidden="true">${PERSON.repeat(d)}</span><span>똑같은 ${whole} <span class="keep-together">${d}명이 나눠요</span></span></span>`, 'sign');
+  return `<div class="fork" role="group" aria-label="생각 선택 보기">
+      ${sign('A', left)}${sign('B', right)}${road}
+      ${pick('C', '크기가 같다')}${pick('D', '잘 모르겠다')}${tail}
+    </div>`;
+}
+
+// ─── 첫 화면과 1단계 ───────────────────────────────────────────
 
 /** 시작 화면: 이야기 하나를 누르면 바로 1단계 질문이 나온다. */
 function renderStartPhase(): string {
@@ -692,32 +712,21 @@ const LANES = ['M50 85V80Q50 60 40 48L25 0', 'M50 85V80Q50 60 60 48L75 0'];
 
 /** 1단계: 질문 → 친구의 고민 → 갈림길 보기 → (답을 고르면) 이유·확신·다음. 눈금 힌트와 선생님 도구는 메뉴에서 켰을 때만 나온다. */
 function renderThinkPhase(): string {
-  const [firstA, firstB] = activeDenominators().first;
-  const [leftD, rightD] = choiceOrder(firstA, firstB);
+  const pair = activeDenominators().first;
+  const [leftD, rightD] = choiceOrder(...pair);
   const picked = myChoices.first;
   const asked = picked || reasonSelected;
-  const whole = `${snackName()} ${selectedUnitId === 'M02' ? '1판을' : '1개를'}`;
-  const pick = (ch: Choice, body: string, cls = '') =>
-    `<button type="button" data-pick-poll="first" data-pick-choice="${ch}" class="fork-btn ${cls}" aria-pressed="${picked === ch}"><b>${ch}</b>${body}<i class="ring"></i></button>`;
-  const sign = (ch: Choice, d: number) => pick(ch, `<strong>1/${d}</strong><span class="sharing"><svg viewBox="0 0 ${d * 20} 22" aria-hidden="true">${
-    Array.from({ length: d }, (_, i) => `<path transform="translate(${i * 20})" d="M10 1a4 4 0 1 1 0 8 4 4 0 0 1 0-8zM2.5 21v-3a7.5 7 0 0 1 15 0v3z"/>`).join('')
-  }</svg><span>똑같은 ${whole} <span class="keep-together">${d}명이 나눠요</span></span></span>`, 'sign');
   const lanes = LANES.map((d, i) => `<path d="${d}"${picked === CHOICES[i] ? ' class="on"' : ''}/>`);
   if (picked === 'A') lanes.reverse(); // 고른 길이 위에 온다
 
   return `<div class="think-page">
-    <h2 tabindex="-1">${thinkQuestion().replace(', ', ', <span class="keep-together">')}</span></h2>
+    <h2 tabindex="-1">${question(pair).replace(', ', ', <span class="keep-together">')}</span></h2>
     <div class="story-dilemma-card">
       <p class="question-lead"><span class="story-badge">${storyDilemmas[selectedUnitId].badge}</span> ${storyLead()}</p>
       <button type="button" data-action="speak-story" class="secondary-btn tts-btn" aria-label="읽어주기" title="읽어주기">${ICONS.sound}</button>
       ${ttsNote ? `<p id="tts-status" class="tts-status" role="status">${ttsNote}</p>` : ''}
     </div>
-    <div class="fork" role="group" aria-label="생각 선택 보기">
-      ${sign('A', leftD)}${sign('B', rightD)}
-      <div class="road"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${lanes.join('')}</svg></div>
-      ${pick('C', '크기가 같다')}${pick('D', '잘 모르겠다')}
-      <p class="unit-word">분자가 1인 분수를 <strong>단위분수</strong>라고 해요.</p>
-    </div>
+    ${renderFork('first', `<div class="road"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${lanes.join('')}</svg></div>`, '<p class="unit-word">분자가 1인 분수를 <strong>단위분수</strong>라고 해요.</p>')}
     ${spoilerPreview ? `<div class="hint-pictures"><div class="bar-pair">${bar(leftD)}${bar(rightD)}</div>
       <div class="visual-toolbar" role="group" aria-label="그림 모양 바꾸기">
         <button type="button" data-action="toggle-model" class="secondary-btn visual-btn" aria-pressed="${visualModel === 'circle'}">${visualModel === 'circle' ? '막대 모양' : '원형 모양'}</button>
@@ -728,522 +737,245 @@ function renderThinkPhase(): string {
         <div class="reason-bubble-list">${reasonCards.map((label, i) => `<button type="button" data-reason="${i}" class="reason-bubble-btn" aria-label="${label}" aria-pressed="${reasonSelected === String(i)}"><span class="student-bubble">${reasonStudentBubbles[i]}</span></button>`).join('')}</div>
         ${aiLinkedCardTitle ? `<p class="ai-linked-badge">AI 추천 연결: <strong>${aiLinkedCardTitle}</strong></p>` : ''}
       </div>${renderConfidencePicker('first')}` : ''}
-      <div class="next-step-bar"><button type="button" data-action="next" class="primary-next-btn">직접 실험하러 가기 →</button></div>
+      <div class="next-step-bar">${mainButton('직접 실험하러 가기 →', 'next')}</div>
     </div>` : ''}
-    ${teacherToolsUsed ? renderTeacherTools('think', renderOptionalClassPoll('first', firstA, firstB)) : ''}
+    ${teacherTools(renderOptionalClassPoll('first', ...pair))}
   </div>`;
 }
+
+// ─── 2단계: 직접 실험하기 ─────────────────────────────────────────
 
 /** 실험 2에서 나누는 사람 수. 학생이 바꾸기 전에는 위쪽 막대와 같게 두어, 실험하기 전에 비교의 답이 보이지 않는다. */
-function peopleNow(): number {
-  return exploreMoved ? exploreDenominator : activeDenominators().first[0];
+const peopleNow = (): number => people || activeDenominators().first[0];
+
+/** 실험 1: 자르지 않은 막대 → 똑같이 나누기 → 조각 포개기. 파란 단추 하나로 차례로 넘어간다. */
+function renderOverlapExperiment(): string {
+  const pair = activeDenominators().first;
+  const thought = firstThought();
+  return `<div class="screen">
+    ${progress('실험')}
+    <h2 tabindex="-1">두 조각을 <span class="keep-together">포개어 볼까요?</span></h2>
+    <p class="lead">${thought ? `${thought} <span class="keep-together">생각했어요.</span> <span class="keep-together">정말 그럴까요?</span>` : '어느 조각이 더 긴지 <span class="keep-together">그림으로 확인해 봐요.</span>'}</p>
+    <div class="stage">${cut < 2
+      ? `<div class="lanes big">${choiceOrder(...pair).map((d, i) => lane(d, 'ab'[i], !cut)).join('')}</div>`
+      : `${renderOverlaySvg(...pair, tones(pair), snackName())}<p class="found">덜 나눈 <strong>1/${pair[0]}</strong> 조각이 <span class="keep-together">더 길어요!</span></p>`}</div>
+    <div class="foot mid">${mainButton(['똑같이 나누기', '조각 포개기', '다음 실험 →'][cut], cut < 2 ? 'cut' : 'next')}</div>
+    ${teacherTools()}
+  </div>`;
 }
 
-function setPeople(count: number) {
-  if (count === peopleNow()) return;
-  exploreDenominator = count;
-  filledPieces = 1;
-  exploreMoved = true;
-  updateExploreDOM();
-}
-
-function renderExploreDynamicComparison(): { barsHtml: string; badgeHtml: string; discoveryHtml: string } {
-  const baseD = activeDenominators().first[0];
-  const cmpSymbol = baseD < exploreDenominator ? '>' : baseD > exploreDenominator ? '<' : '=';
-  const cmpDesc = baseD < exploreDenominator
-    ? `${baseD}등분 한 조각이 ${exploreDenominator}등분 한 조각보다 더 큽니다`
-    : baseD > exploreDenominator
-      ? `${exploreDenominator}등분 한 조각이 ${baseD}등분 한 조각보다 더 큽니다`
-      : '두 조각의 크기가 같습니다';
-
-  return {
-    barsHtml: `${bar(baseD)}${bar(peopleNow())}`,
-    badgeHtml: exploreMoved
-      ? `크기 비교: <strong>1/${baseD} ${cmpSymbol} 1/${exploreDenominator}</strong> (${cmpDesc})`
-      : `${baseD}명보다 많은 사람이 나누면 한 조각이 커질까요, 작아질까요?`,
-    discoveryHtml: exploreMoved
-      ? `<p class="answer"><strong>발견 2</strong>: 같은 크기의 전체를 더 많은 조각으로 나눌수록(분모가 커질수록) 한 조각의 크기는 점점 작아집니다!</p>`
-      : '',
-  };
-}
-
-function renderFillWholeContent(): string {
-  const clampedFilled = Math.max(1, Math.min(exploreDenominator, filledPieces));
-  const segW = 600 / exploreDenominator;
-  const filledW = segW * clampedFilled;
-  const dividers = Array.from({ length: exploreDenominator - 1 }, (_, i) => {
-    const x = ((i + 1) * segW).toFixed(2);
-    return `<line x1="${x}" y1="10" x2="${x}" y2="54" class="bar-gap"/>`;
-  }).join('');
-  const hitSlices = Array.from({ length: exploreDenominator }, (_, i) => {
-    const x = (i * segW).toFixed(2);
-    return `<rect class="svg-hit-slice" tabindex="0" role="button" aria-label="1/${exploreDenominator} 조각 ${i + 1}개 채우기" data-fill-slice="${i + 1}" x="${x}" y="10" width="${segW.toFixed(2)}" height="44" fill="transparent"/>`;
-  }).join('');
-  const isComplete = clampedFilled === exploreDenominator;
-  const fillPattern = patternMode
-    ? `<line x1="4" y1="22" x2="${Math.max(6, filledW - 4).toFixed(2)}" y2="22" class="bar-pattern" stroke-dasharray="6 4"/><line x1="4" y1="42" x2="${Math.max(6, filledW - 4).toFixed(2)}" y2="42" class="bar-pattern" stroke-dasharray="2 5"/>`
-    : '';
-
-  return `<figure class="whole-fill-figure ${patternMode ? 'pattern-active' : ''}">
-      <svg class="touchable-svg" viewBox="0 0 600 66" role="img" aria-label="1/${exploreDenominator} 조각을 ${clampedFilled}개 모아 ${clampedFilled}/${exploreDenominator}만큼 채운 막대">
-        <rect x="0" y="10" width="600" height="44" rx="8" class="bar-track"/>
-        ${isComplete ? '<rect x="0" y="10" width="600" height="44" rx="8" class="bar-fill"/>' : barPart(10, filledW, 44, 8)}
-        ${fillPattern}
-        ${dividers}
-        ${hitSlices}
-      </svg>
-      <figcaption>1/${exploreDenominator} 조각 <strong>${clampedFilled}개</strong> = <strong>${clampedFilled}/${exploreDenominator}</strong> ${isComplete ? '(= 전체 1 완성!)' : ''}</figcaption>
-    </figure>
-    <div class="fill-whole-controls" role="group" aria-label="단위분수 조각 모아 전체 1 채우기 조작">
-      <button type="button" data-action="fill-piece-add" class="secondary-btn" ${isComplete ? 'disabled' : ''}>1/${exploreDenominator} 추가</button>
-      <button type="button" data-action="fill-piece-full" class="secondary-btn" ${isComplete ? 'disabled' : ''}>끝까지 채우기</button>
-      <button type="button" data-action="fill-piece-reset" class="secondary-btn" ${clampedFilled <= 1 ? 'disabled' : ''}>비우기</button>
+/** 실험 2: 위쪽 막대는 그대로 두고 아래쪽 막대의 사람 수만 바꾼다. */
+function renderPeopleExperiment(): string {
+  const pair = activeDenominators().first;
+  const [fixed, moving] = tones(pair);
+  const [base, now] = [pair[0], peopleNow()];
+  const step = (action: string, sign: string, name: string, end: number) =>
+    `<button type="button" data-action="${action}" aria-label="${name}" ${now === end ? 'disabled' : ''}>${sign}</button>`;
+  return `<div class="screen">
+    ${progress('실험')}
+    <h2 tabindex="-1">나누는 사람이 늘면 <span class="keep-together">한 조각은 어떻게 될까요?</span></h2>
+    <div class="stage">
+      <div class="lanes">${lane(base, fixed)}${lane(now, moving)}</div>
+      <div class="stepper" role="group" aria-label="나누는 사람 수 바꾸기">${step('less', '−', '한 명 줄이기', DENOMINATOR_MIN)}<output>${now}명</output>${step('more', '＋', '한 명 늘리기', DENOMINATOR_MAX)}</div>
+      <p class="found ${people ? '' : 'ask'}">${!people ? '+를 눌러 사람을 늘려 보세요'
+        : now === base ? '두 조각의 크기가 <strong>같아요</strong>'
+        : `${base}명이 나눌 때보다 한 조각이 <strong>${now > base ? '작아졌어요' : '커졌어요'}</strong>`}</p>
     </div>
-    <p id="fill-whole-status" class="answer" role="status">${
-      isComplete
-        ? `<strong>전체 1 완성!</strong> <strong>1/${exploreDenominator}</strong> 조각 <strong>${exploreDenominator}개</strong>로 전체 1을 채웠어요!`
-        : `현재 <strong>${clampedFilled}/${exploreDenominator}</strong> · 전체 1까지 <strong>${exploreDenominator - clampedFilled}개</strong> 남았어요!`
-    }</p>`;
+    <div class="foot two">${moreTiles('다른 실험 5가지', EXPERIMENT_TILES)}${people ? mainButton('내 생각 다시 점검하기 →', 'next') : ''}</div>
+    ${teacherTools()}
+  </div>`;
 }
 
-function syncExploreCompletionDOM() {
-  const coreDone = showOverlap || exploreMoved;
-  const conceptDone = filledPieces === exploreDenominator || fairCutAligned;
-  const lifeDone = pinnedFlags.length >= 4 || showTrapExperiment || showRealLife;
-  const anyExpDone = coreDone || conceptDone || lifeDone;
-
-  const coreBtn = app.querySelector<HTMLButtonElement>('button[data-explore-tab="core"]');
-  if (coreBtn) coreBtn.textContent = `핵심 비교 (실험 1·2)${coreDone ? '\u00a0✓' : ''}`;
-  const conceptBtn = app.querySelector<HTMLButtonElement>('button[data-explore-tab="concept"]');
-  if (conceptBtn) conceptBtn.textContent = `원리 실험 (실험 3·4)${conceptDone ? '\u00a0✓' : ''}`;
-  const lifeBtn = app.querySelector<HTMLButtonElement>('button[data-explore-tab="life"]');
-  if (lifeBtn) lifeBtn.textContent = `수직선·실생활 (실험 5·6·7)${lifeDone ? '\u00a0✓' : ''}`;
-  const nextBtn = app.querySelector<HTMLButtonElement>('.primary-next-btn[data-action="next"]');
-  if (nextBtn) nextBtn.classList.toggle('next-btn-ready', anyExpDone);
-}
-
-function updateExploreDOM() {
-  filledPieces = Math.max(1, Math.min(exploreDenominator, filledPieces));
-  const { barsHtml, badgeHtml, discoveryHtml } = renderExploreDynamicComparison();
-
-  const barsEl = app.querySelector<HTMLElement>('#explore-exp2-bars');
-  if (barsEl) barsEl.innerHTML = barsHtml;
-
-  const outputEl = app.querySelector<HTMLElement>('#explore-denom-output');
-  if (outputEl) outputEl.textContent = `${exploreDenominator}명이 나눔 (1/${exploreDenominator})`;
-
-  const lessBtn = app.querySelector<HTMLButtonElement>('button[data-action="less"]');
-  const moreBtn = app.querySelector<HTMLButtonElement>('button[data-action="more"]');
-  if (lessBtn && moreBtn) {
-    const focused = document.activeElement;
-    lessBtn.disabled = exploreDenominator <= DENOMINATOR_MIN;
-    moreBtn.disabled = exploreDenominator >= DENOMINATOR_MAX;
-    // 끝까지 누르면 그 버튼이 꺼지므로, 키보드 위치를 반대쪽 버튼으로 넘긴다.
-    if (focused === moreBtn && moreBtn.disabled) lessBtn.focus();
-    if (focused === lessBtn && lessBtn.disabled) moreBtn.focus();
+/** 다른 실험 5가지. 하나씩 따로 연다. */
+function otherExperiment(): SideView {
+  const snack = snackName();
+  if (side === 1) {
+    const d = activeDenominators().first[1];
+    const full = filledPieces === d;
+    return [`1/${d} 조각을 몇 개 모으면 <span class="keep-together">전체 1이 될까요?</span>`,
+      cells(d, tones(activeDenominators().first)[1], `1/${d} 조각 ${filledPieces}개를 모은 막대, ${filledPieces}/${d}`, filledPieces),
+      full ? `<strong>${d}개</strong>를 모으면 <strong>전체 1</strong>이에요!` : `1/${d} 조각이 <strong>${filledPieces}개</strong> 있어요.`,
+      sideAction(full ? '다시 하나부터' : '조각 하나 더 놓기', 'fill-piece', full)];
   }
-
-  app.querySelectorAll<HTMLButtonElement>('button[data-quick-denom]').forEach(btn => {
-    const active = Number(btn.dataset.quickDenom) === exploreDenominator;
-    btn.setAttribute('aria-pressed', String(active));
-    btn.classList.toggle('quick-denom-active', active);
-  });
-
-  const badgeEl = app.querySelector<HTMLElement>('#explore-cmp-badge');
-  if (badgeEl) badgeEl.innerHTML = badgeHtml;
-
-  const discEl = app.querySelector<HTMLElement>('#explore-discovery-2');
-  if (discEl) discEl.innerHTML = discoveryHtml;
-
-  const fillWholeEl = app.querySelector<HTMLElement>('#fill-whole-box');
-  if (fillWholeEl) fillWholeEl.innerHTML = renderFillWholeContent();
-
-  syncExploreCompletionDOM();
+  if (side === 2) return ['이것도 1/3일까요?',
+    fairCut ? cells(3, 'b', cutLabel(3)) : cells(3, 'b odd', '크기가 서로 다른 세 조각으로 나누고 첫 조각을 칠한 막대'),
+    fairCut ? '<strong>똑같이</strong> 나누었으니 1/3이에요! <span class="keep-together">아까 조각은 1/3이 아니었어요.</span>' : '세 조각의 크기를 <span class="keep-together">비교해 보세요.</span>',
+    sideAction(fairCut ? '다르게 나눈 모습 보기' : '똑같이 나누기', 'fair-cut', fairCut)];
+  if (side === 3) return ['분수는 0과 1 사이 <span class="keep-together">어디에 있을까요?</span>',
+    renderFlagNumberLineSvg(pinnedFlags, FLAG_DENOMS),
+    pinnedFlags.length > 1
+      ? `<strong>${[...pinnedFlags].sort((a, b) => a - b).map(d => `1/${d}`).join(' > ')}</strong> <br>많이 나눌수록 <span class="keep-together">0에 가까워져요!</span>`
+      : '먼저 어디일지 생각하고 <span class="keep-together">분수를 눌러 보세요.</span>',
+    FLAG_DENOMS.map(d => `<button type="button" data-flag-denom="${d}" class="secondary-btn act" aria-pressed="${pinnedFlags.includes(d)}">1/${d}</button>`).join('')];
+  if (side === 4) return [`${snack}의 전체 크기가 <span class="keep-together">서로 다르면?</span>`,
+    `<div class="lanes trap">${lane(2, 'a', !trapCut, `작은 ${snack}`)}${lane(4, 'b', !trapCut, `큰 ${snack}`)}</div>`,
+    trapCut ? `큰 ${snack}의 1/4 조각이 더 커요. <span class="keep-together"><strong>전체가 같아야</strong> 비교해요!</span>`
+      : `작은 ${snack}의 1/2과 큰 ${snack}의 1/4, <span class="keep-together">어느 쪽이 클까요?</span>`,
+    sideAction(trapCut ? '나누기 전 모습 보기' : '나누어 보기', 'trap-cut', trapCut)];
+  return ['생활 속에서 <span class="keep-together">분수를 찾아볼까요?</span>',
+    `<div class="real">${renderClockSvg(realDenom)}${renderChocolateSvg(realDenom)}</div>`,
+    realDenom ? `1시간의 1/${realDenom}은 <strong>${60 / realDenom}분</strong>, <span class="keep-together">12칸의 1/${realDenom}은 <strong>${12 / realDenom}칸</strong></span>` : '분수를 눌러 시계와 초콜릿을 <span class="keep-together">칠해 보세요.</span>',
+    [2, 3, 4].map(d => `<button type="button" data-real-denom="${d}" class="secondary-btn act" aria-pressed="${realDenom === d}">1/${d}</button>`).join('')];
 }
 
-/** 미션 안의 실험 이름. 누르면 그 실험이 있는 묶음을 열고 바로 이동한다. */
-function expLink(no: 1 | 2 | 3 | 4 | 5 | 6, name: string): string {
-  return `<button type="button" class="secondary-btn exp-link" data-goto-exp="${no}">실험 ${no} · ${name}</button>`;
-}
-
-function renderAdaptiveMissionGuide(firstB: number): string {
-  const lead = '<strong>맞춤 실험 미션</strong>:';
-  const right = correctChoiceForPoll('first');
-  if (myChoices.first === (right === 'A' ? 'B' : 'A') || reasonSelected === '0') {
-    return `${lead} 분모(${firstB})가 클수록 조각도 클까요? ${expLink(1, '조각 포개기')} ${expLink(3, '전체 1 채우기')}`;
-  }
-  if (myChoices.first === 'C' || reasonSelected === '2') {
-    return `${lead} 이 실험부터 확인해 보세요! ${expLink(4, '똑같이 나누기')} ${expLink(6, '전체 크기가 다를 때')}`;
-  }
-  if (myChoices.first === right || reasonSelected === '1') {
-    return `${lead} 이 실험에 도전해 보세요! ${expLink(2, '분모 자유 비교')} ${expLink(5, '수직선 깃발')}`;
-  }
-  return `${lead} 조각 크기부터 비교해 보세요! ${expLink(1, '조각 포개기')}`;
-}
-
-function renderFlagNumberLine(): string {
-  return renderFlagNumberLineSvg(pinnedFlags, FLAG_DENOMS);
-}
-
-/** 2단계: 탭형 카테고리 필터 + 2열 컴팩트 그리드 실험 + 하단 교사 독. */
 function renderExplorePhase(): string {
-  const [firstA, firstB] = activeDenominators().first;
-  const myFirstText = choiceLabel(myChoices.first, firstA, firstB);
-  const myReasonText = reasonSelected !== '' ? reasonStudentBubbles[Number(reasonSelected)] : '직접 실험으로 확인하기';
-
-  const wA = 600 / firstA;
-  const wB = 600 / firstB;
-  const diffW = Math.max(0, wA - wB);
-  const { barsHtml, badgeHtml, discoveryHtml } = renderExploreDynamicComparison();
-
-  const people = peopleNow();
-  const quickDenomBtns = QUICK_DENOMS.map(d => {
-    const active = people === d;
-    return `<button type="button" data-quick-denom="${d}" class="secondary-btn quick-denom-btn ${active ? 'quick-denom-active' : ''}" aria-pressed="${active}">${d}명</button>`;
-  }).join('');
-
-  const flagBtns = FLAG_DENOMS.map(d => {
-    const active = pinnedFlags.includes(d);
-    return `<button type="button" data-flag-denom="${d}" class="secondary-btn ${active ? 'quick-denom-active' : ''}" aria-pressed="${active}">1/${d}</button>`;
-  }).join('');
-
-  const showCore = exploreTab === 'all' || exploreTab === 'core';
-  const showConcept = exploreTab === 'all' || exploreTab === 'concept';
-  const showLife = exploreTab === 'all' || exploreTab === 'life';
-
-  const coreDone = showOverlap || exploreMoved;
-  const conceptDone = filledPieces === exploreDenominator || fairCutAligned;
-  const lifeDone = pinnedFlags.length >= 4 || showTrapExperiment || showRealLife;
-  const anyExpDone = coreDone || conceptDone || lifeDone;
-
-  return `<div class="step-card">
-    <h2 tabindex="-1">직접 실험하기 · 눈으로 확인하는 분수 실험</h2>
-    <div class="hypothesis-banner" role="region" aria-label="나의 처음 생각">
-      <p><strong>처음 생각</strong>: <strong>${myFirstText}</strong> <span class="hypothesis-sub">(${myReasonText})</span></p>
-      <p id="adaptive-mission-card" class="adaptive-mission-card">${renderAdaptiveMissionGuide(firstB)}</p>
-    </div>
-    <div class="exp-tab-bar" role="group" aria-label="실험 묶음 선택">
-      <button type="button" data-explore-tab="core" class="secondary-btn exp-tab-btn ${exploreTab === 'core' ? 'quick-denom-active' : ''}" aria-pressed="${exploreTab === 'core'}">핵심 비교 (실험 1·2)${coreDone ? '\u00a0✓' : ''}</button>
-      <button type="button" data-explore-tab="concept" class="secondary-btn exp-tab-btn ${exploreTab === 'concept' ? 'quick-denom-active' : ''}" aria-pressed="${exploreTab === 'concept'}">원리 실험 (실험 3·4)${conceptDone ? '\u00a0✓' : ''}</button>
-      <button type="button" data-explore-tab="life" class="secondary-btn exp-tab-btn ${exploreTab === 'life' ? 'quick-denom-active' : ''}" aria-pressed="${exploreTab === 'life'}">수직선·실생활 (실험 5·6·7)${lifeDone ? '\u00a0✓' : ''}</button>
-      <button type="button" data-explore-tab="all" class="secondary-btn exp-tab-btn ${exploreTab === 'all' ? 'quick-denom-active' : ''}" aria-pressed="${exploreTab === 'all'}">모두 펼치기</button>
-    </div>
-    ${showCore ? `<div class="exp-core-grid"><section class="experiment-box" aria-label="실험 1 조각 포개어 비교하기">
-      <h3>실험 1 · 두 조각 포개어 대어 보기</h3>
-      <button type="button" data-action="toggle-overlap" class="overlap-trigger-btn" aria-pressed="${showOverlap}">${showOverlap ? '포개어 비교한 결과 닫기' : '1/' + firstA + ' 조각과 1/' + firstB + ' 조각 포개어 비교하기'}</button>
-      ${showOverlap ? `<div class="overlap-comparison" role="region" aria-label="조각 포개어 겹쳐 비교하기">
-        <svg viewBox="0 0 600 92" role="img" aria-label="1/${firstA} 조각과 1/${firstB} 조각을 겹쳐 길이 차이를 비교한 그림"><rect x="0" y="8" width="600" height="74" rx="8" class="bar-track"/><rect x="0" y="14" width="${wA.toFixed(2)}" height="26" rx="4" class="bar-fill"/><rect x="0" y="46" width="${wB.toFixed(2)}" height="26" rx="4" class="bar-fill-2"/><rect x="${wB.toFixed(2)}" y="46" width="${diffW.toFixed(2)}" height="26" rx="4" class="bar-uneven" stroke="var(--lesson-error)" stroke-width="2" stroke-dasharray="4 2"/><line x1="${wB.toFixed(2)}" y1="10" x2="${wB.toFixed(2)}" y2="78" stroke="var(--lesson-error)" stroke-width="2.5" stroke-dasharray="4 3"/></svg><p class="bar-note">위: 1/${firstA} 한 조각 · 아래: 1/${firstB} 한 조각<br>빨간 점선만큼 1/${firstA}이 더 길어요!</p>
-        <p class="answer"><strong>발견 1</strong>: 덜 나눈 <strong>1/${firstA}</strong> 조각이 <strong>1/${firstB}</strong> 조각보다 빨간 점선 칸만큼 확실히 더 깁니다!</p>
-      </div>` : ''}
-    </section>
-    <section class="experiment-box" aria-label="실험 2 나누는 조각 수 바꿔 보기">
-      <h3>실험 2 · 나누는 사람 수 바꿔 보기</h3>
-      <p class="people-lead">똑같은 ${snackName()}를 몇 명이 나눌까요?</p>
-      <div class="people-controls">
-        <div class="quick-denom-bar" role="group" aria-label="나누는 사람 수 고르기">${quickDenomBtns}</div>
-        <div class="people-step" role="group" aria-label="한 명씩 바꾸기">
-          <button type="button" data-action="less" ${people <= DENOMINATOR_MIN ? 'disabled' : ''} aria-label="한 명 줄이기">−</button>
-          <output id="explore-denom-output" aria-live="polite">${people}명이 나눔 (1/${people})</output>
-          <button type="button" data-action="more" ${people >= DENOMINATOR_MAX ? 'disabled' : ''} aria-label="한 명 늘리기">＋</button>
-        </div>
-      </div>
-      <div id="explore-exp2-bars" class="bar-pair">${barsHtml}</div>
-      <p id="explore-cmp-badge" class="comparison-badge" aria-live="polite">${badgeHtml}</p>
-      <div id="explore-discovery-2" aria-live="polite">${discoveryHtml}</div>
-      <div class="visual-toolbar" role="group" aria-label="그림 모양 바꾸기">
-        <button type="button" data-action="toggle-model" class="secondary-btn visual-btn" aria-pressed="${visualModel === 'circle'}">${visualModel === 'circle' ? '막대 모양' : '원형 모양'}</button>
-        <button type="button" data-action="toggle-pattern" class="secondary-btn visual-btn" aria-pressed="${patternMode}">${patternMode ? '기본 색상' : '빗금 패턴'}</button>
-      </div>
-    </section></div>` : ''}
-    ${showConcept ? `<div class="exp-grid-2col">
-      <section class="experiment-box" aria-label="실험 3 단위분수 조각 모아 전체 1 채우기">
-        <h3>실험 3 · 조각 모아 '전체 1' 채우기</h3>
-        <div id="fill-whole-box">${renderFillWholeContent()}</div>
-      </section>
-      <section class="experiment-box fair-cut-box" aria-label="실험 4 공평하게 똑같이 나누기 조건 실험">
-        <h3>실험 4 · 똑같이 나누어야 1/3</h3>
-        <figure class="fair-cut-figure"><svg class="touchable-svg" tabindex="0" role="button" data-svg-action="toggle-fair-cut" viewBox="0 0 600 66" aria-label="${fairCutAligned ? '눈금을 똑같은 간격(200씩)으로 정렬해 바르게 3등분한 1/3 모형' : '눈금이 90, 260으로 똑같지 않게 잘려 크기가 서로 다른 3조각 모형'}"><rect x="0" y="10" width="600" height="44" rx="8" class="bar-track"/>${fairCutAligned ? barPart(10, 200, 44, 8) : barPart(10, 90, 44, 8, 'bar-uneven')}<line x1="${fairCutAligned ? 200 : 90}" y1="10" x2="${fairCutAligned ? 200 : 90}" y2="54" class="bar-gap"/><line x1="${fairCutAligned ? 400 : 260}" y1="10" x2="${fairCutAligned ? 400 : 260}" y2="54" class="bar-gap"/></svg><figcaption class="bar-note">${fairCutAligned ? '세 조각의 크기가 모두 똑같음 → 진짜 1/3!' : '조각 크기가 서로 다름 → 1/3이 아니에요!'}</figcaption></figure>
-        <button type="button" data-action="toggle-fair-cut" class="secondary-btn" aria-pressed="${fairCutAligned}">${fairCutAligned ? '다르게 나눈 모습 보기' : '똑같은 간격으로 나누기'}</button>
-        <p id="fair-cut-status" class="answer" role="status">${fairCutAligned ? '<strong>똑같이 나누기 성공!</strong> 전체를 <strong>똑같은 크기</strong>로 나누었을 때만 <strong>1/3</strong>이라고 부를 수 있어요!' : '조각 크기가 다르면 3조각 중 1조각이어도 <strong>1/3이 아닙니다</strong>. 똑같이 나누어 보세요!'}</p>
-      </section>
-    </div>` : ''}
-    ${showLife ? `<section class="experiment-box flag-line-box" aria-label="실험 5 수직선 위에 단위분수 깃발 꽂기">
-      <h3>실험 5 · 0~1 수직선 단위분수 깃발 꽂기</h3>
-      <div class="flag-controls" role="group" aria-label="수직선 깃발 선택">${flagBtns}<button type="button" data-action="flag-all" class="secondary-btn">모두 꽂기</button><button type="button" data-action="flag-reset" class="secondary-btn">모두 빼기</button></div>
-      ${renderFlagNumberLine()}
-      <p id="flag-line-status" class="answer" role="status">${pinnedFlags.length >= 4 ? '<strong>한눈에 발견!</strong> 분모가 <strong>2 → 3 → 4 → 6 → 12</strong>로 커질수록 깃발이 <strong>0 쪽으로 가까워집니다!</strong>' : pinnedFlags.length ? '깃발을 더 눌러 분모가 커질수록 0과 1 중 어디에 가까워지는지 비교해 보세요!' : '0과 1 사이 어디에 꽂을지 먼저 생각해 보고, 분수를 눌러 깃발을 꽂아 보세요!'}</p>
-    </section>
-    <div class="exp-grid-2col">
-      <section class="experiment-box trap-box" data-exp="6" aria-label="깜짝 실험 원래 전체 크기가 다를 때">
-        <h3>실험 6 · 원래 ${snackName()} 전체 크기가 다르면?</h3>
-        <button type="button" data-action="toggle-trap" class="secondary-btn" aria-pressed="${showTrapExperiment}">${showTrapExperiment ? '깜짝 실험 닫기' : '작은 간식의 1/2과 큰 간식의 1/4 비교하기'}</button>
-        ${showTrapExperiment ? `<div class="trap-experiment-content" role="region" aria-label="전체 크기가 서로 다른 두 간식 비교"><svg viewBox="0 0 600 84" role="img" aria-label="작은 미니 간식의 1/2 조각(길이 100)과 특대형 간식의 1/4 조각(길이 140) 비교"><rect x="0" y="10" width="200" height="26" rx="6" class="bar-track"/>${barPart(10, 100, 26, 6)}<line x1="100" y1="10" x2="100" y2="36" class="bar-gap"/><rect x="0" y="46" width="560" height="26" rx="6" class="bar-track"/>${barPart(46, 140, 26, 6, 'bar-fill-2')}<line x1="140" y1="46" x2="140" y2="72" class="bar-gap"/><line x1="280" y1="46" x2="280" y2="72" class="bar-gap"/><line x1="420" y1="46" x2="420" y2="72" class="bar-gap"/></svg><p class="bar-note">위: 작은 미니 ${snackName()}의 1/2<br>아래: 특대형 ${snackName()}의 1/4 (더 큼!)</p><p class="answer"><strong>깜짝 발견!</strong> 원래 전체 크기가 다르면 <strong>1/4</strong>이 <strong>1/2</strong>보다 클 수도 있어요! 반드시 <strong>"전체 크기가 같다"</strong>는 약속이 필요합니다.</p></div>` : ''}
-      </section>
-      <section class="experiment-box reallife-box" aria-label="생활 속 숨은 단위분수 찾기">
-        <h3>실험 7 · 시계(60분)·판초콜릿(12칸) 분수</h3>
-        <button type="button" data-action="toggle-reallife" class="secondary-btn" aria-pressed="${showRealLife}">${showRealLife ? '생활 속 실험 닫기' : '1시간의 1/2(30분)과 1/4(15분), 12칸 초콜릿 보기'}</button>
-        ${showRealLife ? `<div class="reallife-content" role="region" aria-label="시계판과 12칸 초콜릿 단위분수 비교"><div class="reallife-grid"><div class="reallife-item"><strong>1시간(60분) 시계판</strong><div class="reallife-svg-wrap"><svg viewBox="0 0 220 82" role="img" aria-label="1시간의 1/2(30분 반원)과 1/4(15분 부채꼴) 비교 시계판"><circle cx="55" cy="45" r="34" class="bar-track"/><path d="M 55 45 L 55 11 A 34 34 0 0 1 55 79 Z" class="bar-fill"/><circle cx="165" cy="45" r="34" class="bar-track"/><path d="M 165 45 L 165 11 A 34 34 0 0 1 199 45 Z" class="bar-fill-2"/></svg></div><div class="reallife-notes"><span>1/2시간 = 30분</span><span>1/4시간 = 15분</span></div><p><strong>1/2시간(30분) &gt; 1/4시간(15분)</strong></p></div><div class="reallife-item"><strong>12칸 판초콜릿</strong><div class="reallife-svg-wrap"><svg viewBox="0 0 220 82" role="img" aria-label="가로 4칸, 세로 3칸으로 모두 12칸인 판초콜릿의 1/3(가로 한 줄 4칸)과 1/4(세로 한 줄 3칸) 비교">${renderChocolate(10, 3)}${renderChocolate(120, 4)}</svg></div><div class="reallife-notes"><span>12칸의 1/3 = 4칸</span><span>12칸의 1/4 = 3칸</span></div><p><strong>1/3(4칸) &gt; 1/4(3칸)</strong></p></div></div></div>` : ''}
-      </section>
-    </div>` : ''}
-    ${renderTeacherTools('explore')}
-    <div class="actions next-step-bar">
-      <button type="button" data-action="back" class="secondary-btn">← 이전 단계</button>
-      <button type="button" data-action="next" class="primary-next-btn ${anyExpDone ? 'next-btn-ready' : ''}">내 생각 다시 점검하기 →</button>
-    </div>
-  </div>`;
+  if (side) return sideScreen(otherExperiment(), EXPERIMENT_TILES[side - 1][0], '실험 2', `${moreTiles('다른 실험', EXPERIMENT_TILES)}<button type="button" data-action="next" class="secondary-btn end">내 생각 다시 점검하기 →</button>`);
+  return second() ? renderPeopleExperiment() : renderOverlapExperiment();
 }
 
-/** 3단계: 2열 컴팩트 점검 카드 + 번개 미니게임 + 기차/추리 2열 퍼즐 + 하단 교사 독. */
+// ─── 3단계: 다시 점검하기 ─────────────────────────────────────────
+
+/** 문제 하나를 풀고 막대로 확인한다. 처음 틀렸을 때는 정답을 말하지 않고 그림을 다시 보게 하고, 또 틀리면 까닭과 함께 알려 준다. */
 function renderCheckPhase(): string {
-  const { first: [firstA, firstB], transfer: [transferA, transferB] } = activeDenominators();
-  const [againL, againR] = choiceOrder(firstA, firstB);
-  const [transferL, transferR] = choiceOrder(transferA, transferB);
-
-  const duelScore = duelRounds.filter(r => duelPicks[r.id] === r.answer).length;
-  const duelRowsHtml = duelRounds.map(r => {
-    const picked = duelPicks[r.id];
-    const isCorrect = picked === r.answer;
-    const teamTag = duelBattleMode ? (r.id % 2 === 0 ? ' · <b class="team-blue">청팀</b>' : ' · <b class="team-red">홍팀</b>') : '';
-    return `<div class="duel-round-row">
-      <span class="duel-round-badge">문제 ${r.id + 1}${teamTag}</span>
-      <div class="duel-btn-pair" role="group" aria-label="문제 ${r.id + 1} 더 큰 분수 고르기">
-        <button type="button" data-duel-round="${r.id}" data-duel-pick="left" class="secondary-btn duel-card-btn ${picked === 'left' ? pickedClass(isCorrect) : ''}" aria-pressed="${picked === 'left'}">1/${r.leftDenom} 조각</button>
-        <span class="duel-vs">VS</span>
-        <button type="button" data-duel-round="${r.id}" data-duel-pick="right" class="secondary-btn duel-card-btn ${picked === 'right' ? pickedClass(isCorrect) : ''}" aria-pressed="${picked === 'right'}">1/${r.rightDenom} 조각</button>
-      </div>
-      <span class="duel-result-tag" role="status">${picked === null ? '터치!' : isCorrect ? '정답!' : `1/${Math.min(r.leftDenom, r.rightDenom)}이 더 커요!`}</span>
-    </div>`;
-  }).join('');
-
-  const tPool = currentTrainPool();
-  const sortedTrain = [...tPool].sort((a, b) => a - b);
-  const trainComplete = trainOrder.length === tPool.length;
-  const trainCorrect = trainComplete && trainOrder[0] === sortedTrain[0] && trainOrder[1] === sortedTrain[1] && trainOrder[2] === sortedTrain[2];
-  const trainStatusHtml = !trainComplete
-    ? '가장 큰 조각부터 차례대로 눌러 1호차 → 2호차 → 3호차에 태워 보세요!'
-    : trainCorrect
-      ? `<strong>칙칙폭폭 출발!</strong> <strong>1/${sortedTrain[0]} &gt; 1/${sortedTrain[1]} &gt; 1/${sortedTrain[2]}</strong> 순서로 완벽하게 줄을 세웠어요!`
-      : `<strong>다시 줄을 세워 볼까요?</strong> 분모가 작을수록 조각이 더 커요. 가장 큰 조각(1/${sortedTrain[0]})부터 태워 보세요!`;
-
-  const mSet = currentMysterySet();
-  const mysteryCorrect = mysteryDenomPick !== null && mysteryDenomPick > mSet.low && mysteryDenomPick < mSet.high;
-  const mysteryStatusHtml = mysteryDenomPick === null
-    ? `1/${mSet.low}보다 작고 1/${mSet.high}보다 큰 단위분수의 분모 □를 골라 보세요!`
-    : mysteryCorrect
-      ? `<strong>추리 성공!</strong> ${mSet.low} &lt; <strong>${mysteryDenomPick}</strong> &lt; ${mSet.high}이므로 <strong>1/${mSet.low} &gt; 1/${mysteryDenomPick} &gt; 1/${mSet.high}</strong>이 성립합니다!`
-      : `<strong>다시 추리해 볼까요?</strong> ${mSet.low}과(와) ${mSet.high} 사이에 있는 분모 숫자를 골라 보세요!`;
-
-  const allDuelPicked = duelRounds.every(r => duelPicks[r.id] !== null);
-  const battleResultTag = allDuelPicked
-    ? battleScores[0] > battleScores[1]
-      ? ' · 청팀 승리!'
-      : battleScores[1] > battleScores[0]
-        ? ' · 홍팀 승리!'
-        : ' · 무승부!'
-    : '';
-
-  return `<div class="step-card">
-    <h2 tabindex="-1">다시 점검하기 · 내 생각 확인</h2>
-    <div class="check-grid-2col">
-      <section class="check-subcard" aria-label="같은 문제 다시 선택하기">
-        <h3 id="again-title" tabindex="-1">1. 처음 문제 다시 고르기 (1/${againL}과 1/${againR})</h3>
-        <p class="first-memory-tag">1단계 처음 생각: <strong>${choiceLabel(myChoices.first, firstA, firstB)}</strong></p>
-        ${renderChoiceButtons('again', firstA, firstB)}
-        ${renderInstantFeedback('again', firstA, firstB)}
-        ${renderAgainVisual(againL, againR)}
-        ${renderConfidencePicker('again')}
-      </section>
-      <section class="check-subcard" aria-label="한 걸음 더 새로운 응용 문제">
-        <h3 id="transfer-title" tabindex="-1">2. 응용 문제 도전 (<strong>1/${transferL}</strong>과 <strong>1/${transferR}</strong>)</h3>
-        ${renderTransferVisual(transferL, transferR)}
-        ${renderChoiceButtons('transfer', transferA, transferB)}
-        ${renderInstantFeedback('transfer', transferA, transferB)}
-      </section>
-    </div>
-    <details class="fold-box" data-fold="games" ${gamesOpen ? 'open' : ''}>
-    <summary data-fold-title="games">더 해 보기 · 분수 게임 3가지</summary>
-    <section class="check-subcard duel-game-box" aria-label="번개 미니게임 더 큰 단위분수 찾기">
-      <div class="duel-header-row">
-        <h3>번개 미니게임 · 더 큰 분수 고르기</h3>
-        <div class="duel-header-actions">
-          <button type="button" id="duel-battle-toggle" data-action="toggle-duel-battle" class="secondary-btn" aria-pressed="${duelBattleMode}">${duelBattleMode ? '1:1 대결 켜짐' : '1:1 대결 모드'}</button>
-          <button type="button" data-action="duel-shuffle" class="secondary-btn">새 문제 ${duelBattleMode ? 4 : 3}개</button>
-        </div>
-      </div>
-      ${duelBattleMode ? `<div id="duel-battle-board" class="duel-battle-board" role="status"><b class="team-blue">청팀 ${battleScores[0]}점</b> <span class="battle-vs">VS</span> <b class="team-red">홍팀 ${battleScores[1]}점</b>${battleResultTag}</div>` : ''}
-      <div class="duel-rounds-list">${duelRowsHtml}</div>
-      <p class="duel-score-banner" role="status">점수: <strong>${duelScore} / ${duelRounds.length}</strong> ${duelScore === duelRounds.length ? '모두 맞혔어요!' : ''} · <span id="duel-streak-badge">연속 정답: ${duelStreak}개</span></p>
-    </section>
-    <div class="check-grid-2col">
-      <section class="check-subcard train-puzzle-box" aria-label="분수 기차 줄 세우기 퍼즐">
-        <div class="duel-header-row">
-          <h3>분수 기차 (큰 조각부터 태우기)</h3>
-          <button type="button" id="puzzle-shuffle-btn" data-action="puzzle-shuffle" class="secondary-btn">새 퍼즐</button>
-        </div>
-        <div class="train-pick-row" role="group" aria-label="기차에 태울 단위분수 고르기">
-          ${tPool.map(d => `<button type="button" data-train-denom="${d}" class="secondary-btn train-pick-btn" ${trainOrder.includes(d) ? 'disabled' : ''}>1/${d} 태우기</button>`).join('')}
-          <button type="button" data-action="train-reset" class="secondary-btn">다시</button>
-        </div>
-        <div class="train-cars" role="group" aria-label="분수 기차 칸">${[0, 1, 2].map(idx => `<div class="train-car">${idx + 1}호차: <strong>${trainOrder[idx] ? `1/${trainOrder[idx]}` : '빈칸'}</strong></div>`).join('<span class="train-link" aria-hidden="true">&gt;</span>')}</div>
-        <p id="train-status" class="answer ${trainComplete ? feedbackClass(trainCorrect) : ''}" role="status">${trainStatusHtml}</p>
-      </section>
-      <section class="check-subcard mystery-quiz-box" aria-label="숨은 분모 추리 퀴즈">
-        <h3>숨은 분모 추리 (<strong class="mystery-equation">1/${mSet.low} &gt; 1/□ &gt; 1/${mSet.high}</strong>)</h3>
-        <div class="mystery-pick-row" role="group" aria-label="빈칸 분모 후보 고르기">${mSet.candidates.map(d => `<button type="button" data-mystery-denom="${d}" class="secondary-btn mystery-btn ${mysteryDenomPick === d ? pickedClass(mysteryCorrect) : ''}" aria-pressed="${mysteryDenomPick === d}">□ = ${d} (1/${d})</button>`).join('')}</div>
-        <p id="mystery-status" class="answer ${mysteryDenomPick === null ? '' : feedbackClass(mysteryCorrect)}" role="status">${mysteryStatusHtml}</p>
-      </section>
-    </div>
-    </details>
-    ${renderTeacherTools('check', renderOptionalClassPoll('again', firstA, firstB) + renderOptionalClassPoll('transfer', transferA, transferB))}
-    <div class="actions next-step-bar">
-      <button type="button" data-action="back" class="secondary-btn">← 이전 단계</button>
-      <button type="button" data-action="next" class="primary-next-btn ${myChoices.again && myChoices.transfer ? 'next-btn-ready' : ''}">오늘의 발견 결과 보기 →</button>
-    </div>
+  const poll = second() ? 'transfer' : 'again';
+  const pair = activeDenominators()[second() ? 'transfer' : 'first'];
+  const [big, small] = pair;
+  const picked = myChoices[poll];
+  const answer = correctChoiceForPoll(poll);
+  const right = picked === answer;
+  const misses = [...tries[poll]].filter(ch => ch !== answer && ch !== 'D').length; // '잘 모르겠다'는 틀린 것으로 세지 않는다
+  const thought = second() ? '' : firstThought();
+  const verdict = right ? `<strong>맞아요!</strong> 덜 나눈 <strong>1/${big}</strong> 조각이 <span class="keep-together">더 커요.</span>`
+    : misses > 1 ? `더 많이 나누면 한 조각은 작아져요. <span class="keep-together">그래서 <strong>1/${big}</strong> 조각이 더 커요.</span>`
+    : `<strong>${picked === 'D' ? '괜찮아요!' : '다시 볼까요?'}</strong> 그림에서 <span class="keep-together">어느 조각이 더 긴가요?</span>`;
+  return `<div class="screen check">
+    ${progress('문제')}
+    <h2 tabindex="-1">${second() ? '이번에는 ' : ''}${question(pair).replace(', ', ', <span class="keep-together">')}</span></h2>
+    ${thought ? `<p class="lead">${thought} 골랐어요.</p>` : ''}
+    ${renderFork(poll)}
+    ${picked ? `<div class="verdict"><p class="found">${verdict}</p><div class="pair">${choiceOrder(big, small).map((d, i) => `<strong>1/${d}</strong>${cells(d, 'ab'[i], cutLabel(d))}`).join('')}</div></div>` : ''}
+    <div class="foot">${picked && !second() ? renderConfidencePicker('again') : ''}${isPollAnswered(poll) || teacherToolsUsed ? mainButton(second() ? '오늘의 발견 보기 →' : '응용 문제 풀기 →', 'next', right ? 'end' : 'end secondary-btn') : ''}</div>
+    ${teacherTools(renderOptionalClassPoll(poll, big, small))}
   </div>`;
 }
+
+// ─── 4단계: 오늘의 발견 ───────────────────────────────────────────
 
 /** 재선택·응용 문제에 개인 선택이나 학급 거수 기록이 있으면 답한 것으로 본다. */
 function isPollAnswered(poll: Poll): boolean {
   return myChoices[poll] !== null || hasPollInput(pollData[poll]);
 }
 
-/** 4단계: 성장 카드 + 규칙 + 스탬프 한 줄 + 접어 둔 편지·다음 차시 + 하단 교사 독. */
-function renderResultPhase(): string {
-  const stampEarned = isPollAnswered('again') && isPollAnswered('transfer');
-  if (stampEarned) clearedUnits.add(selectedUnitId);
-  const { first: [fA, fB], transfer: [tA, tB] } = activeDenominators();
-  const [firstPair, transferPair] = [choiceOrder(fA, fB), choiceOrder(tA, tB)].map(([l, r]) => `(1/${l}과 1/${r})`);
-  const story = storyDilemmas[selectedUnitId] ?? storyDilemmas.M01;
-  const blankText = notebookBlankRevealed ? '작아집니다' : ruleChoice === 'bigger' ? '커집니다(?)' : ruleChoice === 'same' ? '같습니다(?)' : '______';
+/** 더 해 보기 5가지. 하나씩 따로 연다. */
+function extraActivity(): SideView {
+  if (side === 1) {
+    const { friend } = storyDilemmas[selectedUnitId];
+    const card = (id: LetterChoice, text: string) => `<button type="button" data-letter-choice="${id}" class="word ${friendLetterChoice !== id ? '' : id === 'correct' ? 'right' : 'miss'}" aria-pressed="${friendLetterChoice === id}">${text}</button>`;
+    return [`${friend}에게 <span class="keep-together">어떻게 알려 줄까요?</span>`,
+      `<div class="words one" role="group" aria-label="친구에게 보낼 설명 고르기">${card('correct', LETTER)}${card('wrong', '"분모 숫자가 크면 한 조각의 크기도 항상 커지기 때문이야!"')}</div>`,
+      friendLetterChoice === 'correct' ? `<strong>${friend}의 답장</strong> "아하! 분모가 작은 단위분수가 더 크구나. 고마워!"`
+        : friendLetterChoice ? `${friend}가 아직 헷갈려해요. 더 많이 나누면 <span class="keep-together">한 조각이 어떻게 변하나요?</span>` : '알맞은 설명을 골라 편지를 보내요.'];
+  }
+  if (side === 2) {
+    const score = duelRounds.filter(r => duelPicks[r.id] === r.answer).length;
+    const card = (r: DuelRound, pick: DuelPick, d: number) => `<button type="button" data-duel-round="${r.id}" data-duel-pick="${pick}" class="word ${duelPicks[r.id] !== pick ? '' : pick === r.answer ? 'right' : 'miss'}" aria-pressed="${duelPicks[r.id] === pick}">1/${d}</button>`;
+    const team = (r: DuelRound) => !duelBattleMode ? '' : r.id % 2 ? '<b class="team-red">홍팀</b>' : '<b class="team-blue">청팀</b>';
+    const result = !duelRounds.every(r => duelPicks[r.id]) ? '' : battleScores[0] === battleScores[1] ? ' · 무승부!' : battleScores[0] > battleScores[1] ? ' · 청팀 승리!' : ' · 홍팀 승리!';
+    return ['더 큰 분수를 골라 보세요',
+      `<div class="duel">${duelRounds.map(r => `<div class="duel-row" role="group" aria-label="문제 ${r.id + 1} 더 큰 분수 고르기"><span>문제 ${r.id + 1} ${team(r)}</span>${card(r, 'left', r.leftDenom)}${card(r, 'right', r.rightDenom)}</div>`).join('')}</div>`,
+      duelBattleMode ? `<b class="team-blue">청팀 ${battleScores[0]}점</b> : <b class="team-red">홍팀 ${battleScores[1]}점</b>${result}` : `점수 <strong>${score} / ${duelRounds.length}</strong> · 연속 정답 ${duelStreak}개`,
+      `<button type="button" data-action="duel-shuffle" class="secondary-btn act">새 문제</button><button type="button" id="duel-battle-toggle" data-action="toggle-duel-battle" class="secondary-btn act" aria-pressed="${duelBattleMode}">둘이서 대결</button>`];
+  }
+  if (side === 3) {
+    const pool = currentTrainPool();
+    const sorted = [...pool].sort((a, b) => a - b);
+    const full = trainOrder.length === pool.length;
+    return ['큰 조각부터 <span class="keep-together">기차에 태워요</span>',
+      `<div class="train" role="group" aria-label="분수 기차 칸">${[0, 1, 2].map(i => `<div><span>${i + 1}호차</span><strong>${trainOrder[i] ? `1/${trainOrder[i]}` : '?'}</strong></div>`).join('')}</div>
+      <div class="acts" role="group" aria-label="기차에 태울 단위분수 고르기">${pool.map(d => `<button type="button" data-train-denom="${d}" class="act" ${trainOrder.includes(d) ? 'disabled' : ''}>1/${d}</button>`).join('')}</div>`,
+      !full ? '가장 큰 조각부터 차례로 눌러 보세요.' : trainOrder.join() === sorted.join() ? '<strong>출발!</strong> 큰 조각부터 줄을 잘 세웠어요.' : '<strong>다시 세워 볼까요?</strong> 덜 나눈 조각이 더 커요.',
+      '<button type="button" data-action="train-reset" class="secondary-btn act">다시</button><button type="button" data-action="puzzle-shuffle" class="secondary-btn act">새 퍼즐</button>'];
+  }
+  if (side === 4) {
+    const { low, high, candidates } = currentMysterySet();
+    const right = mysteryDenomPick !== null && mysteryDenomPick > low && mysteryDenomPick < high;
+    return ['□에 들어갈 수를 찾아보세요',
+      `<p class="equation">1/${low} &gt; 1/${right ? mysteryDenomPick : '□'} &gt; 1/${high}</p>
+      <div class="acts" role="group" aria-label="빈칸에 들어갈 수 고르기">${candidates.map(d => `<button type="button" data-mystery-denom="${d}" class="secondary-btn act ${mysteryDenomPick !== d ? '' : right ? 'right' : 'miss'}" aria-pressed="${mysteryDenomPick === d}">${d}</button>`).join('')}</div>`,
+      mysteryDenomPick === null ? `1/${low}보다 작고 1/${high}보다 큰 분수예요.` : right ? `<strong>맞아요!</strong> ${mysteryDenomPick}는 ${low}보다 크고 ${high}보다 작아요.`.replace(/(\d+)는/, (_, n) => `${n}${withSubject(+n).endsWith('가') ? '는' : '은'}`) : `<strong>다시 볼까요?</strong> ${low}보다 많이, ${high}보다 적게 나눈 수예요.`,
+      '<button type="button" data-action="puzzle-shuffle" class="secondary-btn act">새 퍼즐</button>'];
+  }
+  const card = (pick: DuelPick, n: number, tone: string) => `<button type="button" data-bridge-pick="${pick}" class="word ${bridgeChoice !== pick ? '' : pick === 'right' ? 'right' : 'miss'}" aria-pressed="${bridgeChoice === pick}">${n}/5</button>${cells(5, tone, bridgeChoice ? cutLabel(5, n) : '똑같이 5칸으로 나눈 막대', bridgeChoice ? n : 0)}`;
+  return ['2/5와 3/5, <span class="keep-together">어느 쪽이 더 클까요?</span>',
+    `<div class="pair bridge" role="group" aria-label="2/5와 3/5 중 더 큰 분수 고르기">${card('left', 2, 'a')}${card('right', 3, 'b')}</div>`,
+    bridgeChoice === 'right' ? '<strong>맞아요!</strong> 1/5 조각 3개가 2개보다 더 길어요.' : bridgeChoice ? '<strong>다시 볼까요?</strong> 1/5 조각 2개와 3개 중 <span class="keep-together">어느 쪽이 더 긴가요?</span>' : '다음 시간에 배울 내용이에요. 먼저 골라 보세요.'];
+}
 
-  const againCorrect = myChoices.again === correctChoiceForPoll('again');
-  const transferCorrect = myChoices.transfer === correctChoiceForPoll('transfer');
-  // 정답이 아니거나 '잘 모르겠다'를 고른 문제. 칭찬만 하지 않고 다시 볼 길을 준다. 바로 아래 빈칸의 답(작아집니다)은 말하지 않는다.
-  const reviewPolls = (['again', 'transfer'] as const).filter(p => myChoices[p] !== null && myChoices[p] !== correctChoiceForPoll(p));
-  const backTo = (['again', 'transfer'] as const).find(p => !isPollAnswered(p) || reviewPolls.includes(p));
-  const growthMessage = !stampEarned
-    ? '아직 답하지 않은 문제가 있어요. 3단계의 두 문제에 답하면 스탬프를 받아요!'
-    : reviewPolls.length > 0
-      ? `${againCorrect || transferCorrect ? '한 문제를 맞혔어요!' : '끝까지 실험하고 답했어요!'} 점선으로 두른 문제는 한 번 더 살펴볼까요?`
-      : againCorrect && transferCorrect
-        ? '최고예요! 단위분수의 크기를 비교하는 방법을 완벽하게 알아냈어요!'
-        : '끝까지 스스로 실험하며 단위분수의 비밀을 탐구했어요!'; // 거수로만 답한 수업
-  const journeyMark = (poll: 'again' | 'transfer', correct: boolean): string => correct ? 'journey-correct' : reviewPolls.includes(poll) ? 'journey-review' : '';
-  const reviewTag = (poll: 'again' | 'transfer'): string => reviewPolls.includes(poll) ? ' <b>다시 볼 문제</b>' : '';
+/** 4단계: 규칙 한 문장을 완성하면 내 생각이 자란 길과 스탬프, 다음 할 일이 나온다. */
+function renderResultPhase(): string {
+  if (isPollAnswered('again') && isPollAnswered('transfer')) clearedUnits.add(selectedUnitId);
+  const solved = ruleChoice === 'smaller';
+  const { first, transfer } = activeDenominators();
+  const { friend } = storyDilemmas[selectedUnitId];
+
+  // 틀렸거나 '잘 모르겠다'를 고른 문제와 답하지 않은 문제는 점선 칸으로 두고, 누르면 그 문제로 돌아간다.
+  const redo = (poll: Poll): boolean => poll !== 'first' && (myChoices[poll] ? myChoices[poll] !== correctChoiceForPoll(poll) : !isPollAnswered(poll));
+  const box = (title: string, poll: Poll): string => {
+    const pick = myChoices[poll];
+    const right = poll !== 'first' && pick === correctChoiceForPoll(poll);
+    const [a, b] = poll === 'transfer' ? transfer : first;
+    const sure = poll !== 'transfer' && CONFIDENCE_LABELS[confidence[poll]];
+    const note = redo(poll) ? '<b>다시 풀기 →</b>' : right && tries[poll].length > 1 ? '다시 생각해서 맞혔어요' : sure;
+    const body = `<span>${title}</span><span class="print-only">${choiceOrder(a, b).map(d => `1/${d}`).join('과 ')}</span><strong>${pick ? choiceLabel(pick, a, b) : isPollAnswered(poll) ? '손을 들어 답했어요' : '아직 안 풀었어요'}${right ? ' ✓' : ''}</strong>${note ? `<small>${note}</small>` : ''}`;
+    return redo(poll) ? `<button type="button" data-review-poll="${poll}" class="box miss">${body}</button>` : `<div class="box ${right ? 'right' : ''}">${body}</div>`;
+  };
 
   const [firstPoll, againPoll, transferPoll] = [pollResult('first'), pollResult('again'), pollResult('transfer')];
-  const people = (p: { right: number; n: number }): string => `${p.right}/${p.n}명`;
-  const classSummaryParts: string[] = [];
+  const count = (p: { right: number; n: number }): string => `${p.right}/${p.n}명`;
+  const summary: string[] = [];
   if (firstPoll && againPoll) {
     const diffPp = percentagePointChange(firstPoll.right / firstPoll.n, againPoll.right / againPoll.n, 1);
-    classSummaryParts.push(`처음·재선택 정답(1/${fA}) 인원: <strong>${people(firstPoll)} → ${people(againPoll)}</strong> (${diffPp >= 0 ? '+' : ''}${diffPp.toFixed(1)}%p)`);
+    summary.push(`처음·재선택 정답(1/${first[0]}) 인원: <strong>${count(firstPoll)} → ${count(againPoll)}</strong> (${diffPp >= 0 ? '+' : ''}${diffPp.toFixed(1)}%p)`);
   } else if (firstPoll || againPoll) {
     // 한 번만 조사했으면 비교하지 않고 그 인원만 보여 준다
-    classSummaryParts.push(`${firstPoll ? '처음' : '재선택'} 정답(1/${fA}) 인원: <strong>${people((firstPoll ?? againPoll)!)}</strong>`);
+    summary.push(`${firstPoll ? '처음' : '재선택'} 정답(1/${first[0]}) 인원: <strong>${count((firstPoll ?? againPoll)!)}</strong>`);
   }
-  if (transferPoll) {
-    classSummaryParts.push(`응용 문제 정답(1/${tA}, ${correctChoiceForPoll('transfer')}번) 인원: <strong>${people(transferPoll)}</strong>`);
-  }
-  const classSummaryHtml = classSummaryParts.length > 0
-    ? `<p class="comparison"><strong>학급 집계 요약</strong>: ${classSummaryParts.join(' · ')}</p>`
-    : '';
+  if (transferPoll) summary.push(`응용 문제 정답(1/${transfer[0]}, ${correctChoiceForPoll('transfer')}번) 인원: <strong>${count(transferPoll)}</strong>`);
 
-  const ruleFeedbackHtml = notebookBlankRevealed
-    ? '<p class="answer feedback-correct" role="status"><strong>정답이에요!</strong> 더 많이 나눌수록 한 조각의 크기는 <strong>점점 작아집니다!</strong></p>'
-    : ruleChoice === 'bigger' || ruleChoice === 'same'
-      ? '<p class="answer feedback-hint" role="status"><strong>다시 골라 볼까요?</strong> 나누는 사람 수를 늘렸을 때 한 조각 크기가 어떻게 변했나요?</p>'
-      : '';
-
-  const letterReplyHtml = friendLetterChoice === 'correct'
-    ? `<p id="letter-reply" class="answer feedback-correct" role="status"><strong>${story.friend}의 답장</strong>: "아하! 더 많은 사람이 나눌수록 한 조각이 작아지니까 분모가 작은 단위분수가 더 크구나. 고마워!"</p>`
-    : friendLetterChoice === 'wrong'
-      ? `<p id="letter-reply" class="answer feedback-hint" role="status">${story.friend}가 아직 헷갈려해요! 더 많이 나눌수록 한 조각이 어떻게 변했는지 다시 골라 볼까요?</p>`
-      : '';
-
-  const metacogHtml = `<p id="metacog-summary" class="metacog-summary"><strong>확신 온도 변화</strong>: 처음 <strong>[${CONFIDENCE_LABELS[confidence.first]}]</strong> → 실험 후 <strong>[${CONFIDENCE_LABELS[confidence.again]}]</strong></p>`;
-
-  const bridgeStatusHtml = bridgeChoice === 'right'
-    ? '<strong>정답이에요!</strong> 같은 <strong>1/5</strong> 조각을 더 많이 모은 <strong>3/5</strong>(3개)이 <strong>2/5</strong>(2개)보다 더 큽니다!'
-    : bridgeChoice === 'left'
-      ? '<strong>다시 살펴볼까요?</strong> 똑같은 <strong>1/5 조각</strong> 2개와 3개 중 어느 쪽이 더 길까요?'
-      : '똑같은 1/5 조각을 2개 모은 2/5와 3개 모은 3/5 중 더 큰 쪽을 골라 보세요!';
-
-  const allUnits = TOPICS;
   // 스탬프를 받지 않고 넘어가도 지금 이야기로 되돌아오지 않게, 다음 순서부터 찾는다.
-  const currentIdx = allUnits.findIndex(u => u.id === selectedUnitId);
-  const otherUnits = [...allUnits.slice(currentIdx + 1), ...allUnits.slice(0, currentIdx)];
-  const nextUncleared = otherUnits.find(u => !clearedUnits.has(u.id)) ?? otherUnits[0];
-  const stampsHtml = allUnits.map(u => {
-    const title = u.title.split('·')[0].trim();
-    return clearedUnits.has(u.id) ? `<strong class="stamp-item">${title} ✓</strong>` : `<span class="stamp-item">${title}</span>`;
-  }).join('');
+  const now = TOPICS.findIndex(u => u.id === selectedUnitId);
+  const others = [...TOPICS.slice(now + 1), ...TOPICS.slice(0, now)];
+  const next = others.find(u => !clearedUnits.has(u.id)) ?? others[0];
+  const name = (u: { title: string }): string => u.title.split(' · ')[0];
+  const words: [RuleChoice, string][] = [['bigger', '커집니다'], ['smaller', '작아집니다'], ['same', '같습니다']];
 
-  return `<div class="step-card">
-    ${stampEarned && reviewPolls.length === 0 ? `<div id="confetti-burst" class="confetti-burst" aria-hidden="true"><svg viewBox="0 0 600 28" preserveAspectRatio="none"><circle cx="45" cy="14" r="5" fill="#f59e0b"/><rect x="110" y="6" width="10" height="6" rx="2" fill="#3b82f6"/><circle cx="185" cy="18" r="6" fill="#10b981"/><rect x="260" y="5" width="12" height="6" rx="2" fill="#ec4899"/><circle cx="340" cy="16" r="5" fill="#8b5cf6"/><rect x="415" y="8" width="10" height="6" rx="2" fill="#f97316"/><circle cx="490" cy="12" r="6" fill="#06b6d4"/><rect x="550" y="6" width="10" height="6" rx="2" fill="#eab308"/></svg></div>` : ''}
-    <h2 tabindex="-1">오늘의 발견 · 성장 카드와 스탬프</h2>
-    <div class="solo-report-card" role="region" aria-label="내 생각의 성장 카드">
-      <div class="praise-row">
-        <p class="praise-badge">${growthMessage}</p>
-        ${backTo ? `<button type="button" data-review-poll="${backTo}" class="secondary-btn">${stampEarned ? '3단계에서 다시 풀기' : '3단계로 돌아가기'}</button>` : ''}
-      </div>
-      <div class="growth-journey-grid">
-        <div class="journey-step"><span class="journey-label">처음 생각 ${firstPair}</span><strong>${choiceLabel(myChoices.first, fA, fB)}</strong></div>
-        <div class="journey-arrow" aria-hidden="true">→</div>
-        <div class="journey-step ${journeyMark('again', againCorrect)}"><span class="journey-label">실험 후 ${firstPair}${reviewTag('again')}</span><strong>${choiceLabel(myChoices.again, fA, fB)} ${againCorrect ? '✓' : ''}</strong></div>
-        <div class="journey-arrow" aria-hidden="true">→</div>
-        <div class="journey-step ${journeyMark('transfer', transferCorrect)}"><span class="journey-label">응용 문제 ${transferPair}${reviewTag('transfer')}</span><strong>${choiceLabel(myChoices.transfer, tA, tB)} ${transferCorrect ? '✓' : ''}</strong></div>
-      </div>
-      ${metacogHtml}
-      ${classSummaryHtml}
-      ${renderBeforeAfterPollComparison()}
+  const title = `<h2 tabindex="-1">같은 전체를 똑같이 <span class="keep-together">더 많이 나눌수록</span> <br>한 조각의 크기는 <span class="blank">${solved ? '작아집니다' : '?'}</span></h2>`;
+  // 결과 종이. 어느 화면에서 인쇄해도 같은 것이 나온다.
+  const sheet = `<div class="solved ${solved ? '' : 'print-only'}">
+      <div class="boxes" role="group" aria-label="내 생각이 자란 길">${box('처음 생각', 'first')}${box('실험 후', 'again')}${box('응용 문제', 'transfer')}</div>
+      ${summary.length ? `<p class="comparison"><strong>학급 집계 요약</strong>: ${summary.join(' · ')}</p>${renderBeforeAfterPollComparison()}` : ''}
+      <div class="stamps" role="group" aria-label="이야기 스탬프 ${TOPICS.length}개 중 ${clearedUnits.size}개">${TOPICS.map(u => {
+        const done = clearedUnits.has(u.id);
+        return `<div data-stamp="${u.id}" class="${done ? 'done' : ''}">${UNIT_ICONS[u.id]}<span>${name(u)}${done ? ' ✓' : ''}</span></div>`;
+      }).join('')}</div>
     </div>
-    <div class="notebook-summary-card" role="region" aria-label="오늘 내가 발견한 규칙">
-      <h3>오늘의 단위분수 규칙 완성하기</h3>
-      <div class="notebook-line"><p>"같은 전체를 똑같이 더 많이 나눌수록(분모가 커질수록), 한 조각의 크기는 <strong class="notebook-blank">[ ${blankText} ]</strong>"</p></div>
-      <div class="rule-word-cards" role="group" aria-label="빈칸에 들어갈 알맞은 말 고르기">
-        <button type="button" data-rule-choice="bigger" class="secondary-btn rule-card-btn ${ruleChoice === 'bigger' ? 'rule-card-wrong' : ''}" aria-pressed="${ruleChoice === 'bigger'}">커집니다</button>
-        <button type="button" data-rule-choice="smaller" data-action="toggle-notebook-blank" class="secondary-btn rule-card-btn ${notebookBlankRevealed ? pickedClass(true) : ''}" aria-pressed="${notebookBlankRevealed}">작아집니다</button>
-        <button type="button" data-rule-choice="same" class="secondary-btn rule-card-btn ${ruleChoice === 'same' ? 'rule-card-wrong' : ''}" aria-pressed="${ruleChoice === 'same'}">같습니다</button>
+    <div class="print-only paper">
+      <div class="paper-grid">
+        <div class="letter"><h3>${friend}에게 설명 편지 보내기</h3>${friendLetterChoice === 'correct' ? `<p>${LETTER}</p>` : `<p class="write-line">${friend}에게:</p><p class="write-line"></p><p class="write-line"></p>`}</div>
+        <div><h3>다음 시간 맛보기 · 2/5와 3/5</h3><div class="pair"><strong>2/5</strong>${cells(5, 'a', cutLabel(5, 2), 2)}<strong>3/5</strong>${cells(5, 'b', cutLabel(5, 3), 3)}</div></div>
       </div>
-      ${ruleFeedbackHtml}
-    </div>
-    <div class="stamp-tour-board" role="region" aria-label="분수 탐구 스탬프"><h3>스탬프 ${clearedUnits.size} / ${allUnits.length}</h3>${stampsHtml}</div>
-    <div class="fold-box more-box">
-      <details data-fold="more" ${moreOpen ? 'open' : ''}><summary data-fold-title="more">더 해 보기 · 편지 쓰기, 다음 시간</summary></details>
-      <div class="result-grid-2col">
-      <div class="friend-letter-card" role="region" aria-label="고민하던 친구에게 보내는 설명 편지">
-        <h3>${story.friend}에게 설명 편지 보내기</h3>
-        <div class="letter-choice-list" role="group" aria-label="친구에게 보낼 설명 고르기">
-          <button type="button" data-letter-choice="correct" class="secondary-btn letter-choice-btn ${friendLetterChoice === 'correct' ? pickedClass(true) : ''}" aria-pressed="${friendLetterChoice === 'correct'}">"같은 전체를 더 많이 나눌수록 한 조각의 크기는 작아지기 때문이야!"</button>
-          <button type="button" data-letter-choice="wrong" class="secondary-btn letter-choice-btn ${friendLetterChoice === 'wrong' ? 'rule-card-wrong' : ''}" aria-pressed="${friendLetterChoice === 'wrong'}">"분모 숫자가 크면 한 조각의 크기도 항상 커지기 때문이야!"</button>
-        </div>
-        <div class="print-only letter-print-line">${friendLetterChoice === 'correct' ? '<p>"같은 전체를 더 많이 나눌수록 한 조각의 크기는 작아지기 때문이야!"</p>' : `<p class="write-line">${story.friend}에게:</p><p class="write-line"></p><p class="write-line"></p>`}</div>
-        ${letterReplyHtml}
+      <div class="certificate">
+        <p class="cert-title">단위분수 탐구 박사 인증서 · 배움 공책 붙임용</p>
+        <p class="write-line">학번·이름:</p>
+        <p class="write-line">오늘 나의 소감:</p>
+        <p class="write-line"></p>
       </div>
-      <div class="bridge-mission-card" role="region" aria-label="다음 시간 맛보기 분모가 같은 분수 비교">
-        <h3>다음 시간 맛보기 · <strong>2/5와 3/5</strong></h3>
-        <figure class="bridge-figure"><svg viewBox="0 0 600 84" role="img" aria-label="5등분 중 2조각을 칠한 2/5 막대와 3조각을 칠한 3/5 막대 비교"><rect x="0" y="8" width="600" height="28" rx="6" class="bar-track"/>${barPart(8, 240, 28, 6)}<line x1="120" y1="8" x2="120" y2="36" class="bar-gap"/><line x1="240" y1="8" x2="240" y2="36" class="bar-gap"/><line x1="360" y1="8" x2="360" y2="36" class="bar-gap"/><line x1="480" y1="8" x2="480" y2="36" class="bar-gap"/><rect x="0" y="46" width="600" height="28" rx="6" class="bar-track"/>${barPart(46, 360, 28, 6, 'bar-fill-2')}<line x1="120" y1="46" x2="120" y2="74" class="bar-gap"/><line x1="240" y1="46" x2="240" y2="74" class="bar-gap"/><line x1="360" y1="46" x2="360" y2="74" class="bar-gap"/><line x1="480" y1="46" x2="480" y2="74" class="bar-gap"/></svg><figcaption class="bar-note">위: 2/5 (1/5이 2개) · 아래: 3/5 (1/5이 3개)</figcaption></figure>
-        <div class="bridge-choice-row" role="group" aria-label="2/5와 3/5 중 더 큰 분수 고르기">
-          <button type="button" data-bridge-pick="left" class="secondary-btn ${bridgeChoice === 'left' ? 'rule-card-wrong' : ''}" aria-pressed="${bridgeChoice === 'left'}">2/5가 더 크다</button>
-          <button type="button" data-bridge-pick="right" class="secondary-btn ${bridgeChoice === 'right' ? pickedClass(true) : ''}" aria-pressed="${bridgeChoice === 'right'}">3/5가 더 크다</button>
-        </div>
-        <p id="bridge-status" class="answer ${bridgeChoice ? feedbackClass(bridgeChoice === 'right') : ''}" role="status">${bridgeStatusHtml}</p>
-      </div>
-      </div>
-    </div>
-    <div class="print-certificate-box print-only" role="region" aria-label="단위분수 탐구 박사 인증서 서명란">
-      <p class="cert-title">단위분수 탐구 박사 인증서 · 배움 공책 붙임용</p>
-      <p class="write-line">학번·이름:</p>
-      <p class="write-line">오늘 나의 소감:</p>
-      <p class="write-line"></p>
-    </div>
-    ${renderTeacherTools('result')}
-    <div class="actions next-step-bar">
-      <button type="button" data-action="back" class="secondary-btn">← 이전 단계</button>
-      <button type="button" data-action="print-summary" class="secondary-btn">결과 인쇄</button>
-      <button type="button" data-action="next-unit" data-next-unit-id="${nextUncleared.id}" class="primary-next-btn">다음 이야기(${nextUncleared.title.split('·')[0].trim()}) →</button>
-      <button type="button" data-action="restart" class="secondary-btn">다시 하기</button>
-    </div>
+    </div>`;
+  if (side) return `${sideScreen(extraActivity(), EXTRA_TILES[side - 1][0].replace('친구', friend), '오늘의 발견', moreTiles('더 해 보기', EXTRA_TILES))}<div class="result print-only">${title}${sheet}</div>`;
+
+  return `<div class="screen result">
+    ${solved && clearedUnits.has(selectedUnitId) && !redo('again') && !redo('transfer') ? CONFETTI : ''}
+    <p class="lead">${solved ? '<strong>맞아요!</strong> 스스로 알아낸 규칙이에요.' : '오늘 알아낸 것을 한 문장으로!'}</p>
+    ${title}
+    ${solved ? '' : `<div class="words" role="group" aria-label="빈칸에 들어갈 알맞은 말 고르기">${words.map(([id, word]) =>
+      `<button type="button" data-rule-choice="${id}" class="word ${ruleChoice === id ? 'miss' : ''}" aria-pressed="${ruleChoice === id}">${word}</button>`).join('')}</div>
+    <p class="found">${ruleChoice ? '<strong>다시 골라 볼까요?</strong> 사람을 늘렸을 때 <span class="keep-together">한 조각이 어떻게 변했나요?</span>' : ''}</p>`}
+    ${sheet}
+    ${solved ? `<div class="foot">
+      <button type="button" data-action="print-summary" class="secondary-btn">결과 인쇄</button>${moreTiles('더 해 보기', EXTRA_TILES)}<button type="button" data-action="restart" class="secondary-btn">다시 하기</button>
+      <button type="button" id="go" data-action="next-unit" data-next-unit-id="${next.id}" class="primary-next-btn end">다음 이야기 · ${name(next)} →</button>
+    </div>` : ''}
+    ${teacherTools()}
   </div>`;
 }
 
@@ -1271,7 +1003,7 @@ function renderMenu(): string {
       ${menuItem('moon', '어두운 화면', 'id="theme-toggle"', isDarkTheme())}
       ${menuItem('board', '수업 화면', 'id="board-toggle"', isBoardMode())}
       <p>수업</p>
-      ${phase === 'start' ? '' : menuItem('tools', '선생님 도구', 'data-action="open-tools"')}
+      ${phase === 'start' ? '' : menuItem('tools', '선생님 도구', 'data-action="open-tools"', teacherToolsUsed)}
       ${phase === 'think' ? menuItem('hint', '눈금 힌트', 'data-action="toggle-spoiler"', spoilerPreview) : ''}
       ${menuItem('qr', 'QR 보여 주기', 'id="qr-share-btn" data-action="toggle-qr-modal"')}
       ${menuItem('sound', '효과음', 'id="sound-toggle"', soundEnabled)}
@@ -1294,17 +1026,18 @@ function renderPageHeader(): string {
   </header>`;
 }
 
-/** 메뉴 밖을 누르거나 초점이 밖으로 나가면 메뉴를 접는다. */
+/** 메뉴나 '다른 실험' 칸의 밖을 누르거나 초점이 밖으로 나가면 접는다. */
 function closeMenu(event?: Event) {
-  const menu = app.querySelector<HTMLDetailsElement>('.menu[open]');
-  if (!menu || (event && menu.contains(event.target as Node))) return;
-  const el = document.activeElement as HTMLElement | null;
-  // 접힌 단추에 초점이 남으면 스페이스가 그 단추를 다시 누른다. 키보드로 쓰던 중이면 메뉴 단추로 보낸다.
-  if (menu.contains(el)) {
-    if (el!.matches(':focus-visible')) menu.querySelector('summary')!.focus();
-    else el!.blur();
-  }
-  menu.open = false;
+  app.querySelectorAll<HTMLDetailsElement>('.menu[open], .more[open]').forEach(menu => {
+    if (event && menu.contains(event.target as Node)) return;
+    const el = document.activeElement as HTMLElement | null;
+    // 접힌 단추에 초점이 남으면 스페이스가 그 단추를 다시 누른다. 키보드로 쓰던 중이면 메뉴 단추로 보낸다.
+    if (menu.contains(el)) {
+      if (el!.matches(':focus-visible')) menu.querySelector('summary')!.focus();
+      else el!.blur();
+    }
+    menu.open = false;
+  });
 }
 for (const type of ['click', 'focusin']) document.addEventListener(type, closeMenu);
 
@@ -1368,32 +1101,45 @@ function stackFractions() {
 // 화면이 어떤 길로 바뀌어도 그려지기 전에 한곳에서 처리한다
 new MutationObserver(stackFractions).observe(app, { childList: true, subtree: true, characterData: true });
 
-/** 단계 이동은 모두 이곳을 거친다. 없는 단계면 그대로 둔다. */
-function goToStep(idx: number) {
-  if (!order[idx]) return;
+/** 화면 이동은 모두 이곳을 거친다. 없는 화면이면 그대로 둔다. */
+function goTo(screen: number) {
+  const next = SCREENS[screen];
+  if (!next) return;
   stopSpeech();
-  stopTalkCountdown();
-  if (!idx || phase === 'start') closeQr(); // 첫 화면과 이야기 화면은 QR 주소가 다르다
-  phase = order[idx];
+  if (next !== phase) stopTalkCountdown();
+  if (!screen || !at) closeQr(); // 첫 화면과 이야기 화면은 QR 주소가 다르다
+  at = screen;
+  phase = next;
+  openSide(0);
+}
+
+/** 곁가지 화면(다른 실험·더 해 보기)을 열거나, 0으로 큰 길에 돌아온다. */
+function openSide(no: number) {
+  side = no;
   error = '';
   render(true);
   window.scrollTo?.({ top: 0 });
 }
 
+/** 바로 앞 화면으로. 곁가지 화면에서는 큰 길로 돌아온다. */
+const goBack = (): void => side ? openSide(0) : goTo(at - 1);
+
 // ─── 기기의 '뒤로'로 이전 단계 가기 ───────────────────────────────
-// 브라우저 기록을 단계와 맞춰 쌓는다. 3단계라면 이야기 고르기→1→2→3이 쌓여 있어 '뒤로'가 늘 바로 앞 화면으로 가고,
+// 브라우저 기록을 화면 차례(SCREENS)와 맞춰 쌓는다. 곁가지 화면은 그 위에 하나를 더 쌓는다. 그래서 '뒤로'가 늘 바로 앞 화면으로 가고,
 // 이야기 고르기에서만 앱을 나간다. QR로 1단계부터 열었어도 앞에 이야기 고르기를 쌓아 둔다.
-// 기록에는 단계 번호만 남기고 답은 남기지 않는다. 주소도 바꾸지 않는다.
+// 기기의 '뒤로'를 받은 때에는 쌓지 않는다. 크롬은 손으로 누르지 않고 쌓은 기록을 건너뛰어 다음 '뒤로'에 앱을 나가 버린다.
+// 기록에는 화면 번호만 남기고 답은 남기지 않는다. 주소도 바꾸지 않는다.
 const STEP_KEY = 'thinking-step';
 // 기록을 옮기는 중이거나 나가는 중. 새로고침했으면 다 열린 뒤에 처음 화면으로 맞춘다.
 // 새로 열었을 때는 바로 쌓는다. 인터넷이 느리면 다 열리기 전에도 단계를 옮길 수 있다.
 let historyBusy = !!history.state;
 
 const historyStep = (): number => Number(history.state?.[STEP_KEY]) || 0;
+const depth = (): number => at + (side ? 1 : 0);
 
 function syncHistory() {
   if (historyBusy) return;
-  const [now, want] = [historyStep(), order.indexOf(phase)];
+  const [now, want] = [historyStep(), depth()];
   if (now > want) {
     historyBusy = true; // 끝나면 popstate가 온다
     history.go(want - now);
@@ -1403,15 +1149,11 @@ function syncHistory() {
 
 function render(focus = false) {
   const focusSelector = focus ? '' : keyboardFocusSelector();
-  if (phase !== 'check' && (visualModel === 'numberline' || visualModel === 'cup')) {
-    visualModel = 'bar';
-  }
   const currentLabel = phaseLabels[phase];
   app.innerHTML = [
     renderPageHeader(),
     renderQrModalBox(),
     `<section id="step" role="region" aria-label="${currentLabel}">${body()}<p id="error" role="alert">${error}</p></section>`,
-    `<div id="step-announce" class="sr-only" aria-live="assertive" role="status"></div>`,
     '<footer>활동 내용은 현재 브라우저 메모리에만 머물며 외부로 전송·저장되지 않습니다.<p class="ys-credit">© 2026 엽쌤. All rights reserved. · <a href="https://gmlduqzhd123-lab.github.io/YScode/">엽쌤의 다른 앱 보기 →</a></p></footer>',
   ].join('');
 
@@ -1421,12 +1163,19 @@ function render(focus = false) {
   stackFractions();
   if (focus) {
     app.querySelector<HTMLElement>('#step h2')?.focus();
-    const announce = app.querySelector('#step-announce');
-    if (announce) announce.textContent = `${phaseLabels[phase]} 화면으로 이동했습니다.`;
+    announce(`${phaseLabels[phase]} ${side || second() ? app.querySelector('.kicker')!.textContent : ''} 화면으로 이동했습니다.`);
   } else if (focusSelector) {
     restoreKeyboardFocus(focusSelector);
   }
   syncHistory();
+}
+
+/** 다시 그리고, 알게 된 것 한 줄을 화면 읽기 프로그램에 알린다. seek이면 그 줄이 보이는 곳까지 내린다(낮은 화면). */
+function renderAndTell(seek = false) {
+  render();
+  const found = app.querySelector('.found');
+  announce(found?.textContent ?? '');
+  if (seek) found?.scrollIntoView({ block: 'nearest' });
 }
 
 function updateClassPollStatusesDOM() {
@@ -1456,14 +1205,13 @@ function rememberFold(details: HTMLElement, open: boolean) {
     teacherToolsOpen = open;
     teacherToolsUsed ||= open; // 한 번 쓰면 1단계에도 둔다
   }
-  else if (fold === 'more') moreOpen = open;
-  else if (fold) gamesOpen = open;
   else if (pollDetails) classPollOpen[pollDetails as Poll] = open;
 }
 
 app.addEventListener('toggle', event => {
   const details = event.target;
   if (details instanceof HTMLDetailsElement) rememberFold(details, details.open);
+  if (details === app.querySelector('.more[open]')) app.querySelector('.tiles')!.scrollIntoView({ block: 'nearest' });
 }, true);
 
 // toggle 알림은 늦게 온다. 그 전에 다시 그리면 칸이 도로 닫히고 키보드 위치도 사라지므로, 누르는 순간 먼저 기억한다.
@@ -1501,7 +1249,7 @@ window.addEventListener('keydown', event => {
   const activeTag = activeEl?.tagName;
   if (activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT') return;
 
-  if ((event.key === 'Enter' || event.key === ' ') && activeEl && (activeEl.hasAttribute('data-fill-slice') || activeEl.hasAttribute('data-svg-flag') || activeEl.hasAttribute('data-svg-action'))) {
+  if ((event.key === 'Enter' || event.key === ' ') && activeEl?.hasAttribute('data-svg-flag')) {
     event.preventDefault();
     activeEl.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     return;
@@ -1509,13 +1257,10 @@ window.addEventListener('keydown', event => {
 
   if (event.key === 'Escape') return closeMenu();
 
-  const idx = order.indexOf(phase);
-
   if (!event.altKey && !event.ctrlKey && !event.metaKey) {
     if (['1', '2', '3', '4'].includes(event.key)) {
       if (phase === 'think' || phase === 'check') {
-        const inTransfer = (document.activeElement as HTMLElement | null)?.closest('[aria-label="한 걸음 더 새로운 응용 문제"]') !== null;
-        const targetPoll: Poll = phase === 'think' ? 'first' : inTransfer ? 'transfer' : 'again';
+        const targetPoll: Poll = phase === 'think' ? 'first' : second() ? 'transfer' : 'again';
         const ch = CHOICES[Number(event.key) - 1];
         if (ch) {
           pickChoice(targetPoll, ch);
@@ -1523,54 +1268,61 @@ window.addEventListener('keydown', event => {
       }
       return;
     }
-    if (event.key === 'PageDown' && idx < order.length - 1) {
+    if (event.key === 'PageDown' && SCREENS[at + 1]) {
       event.preventDefault();
-      goToStep(idx + 1);
+      goTo(at + 1);
       return;
     }
-    if (event.key === 'PageUp' && idx > 0) {
+    if (event.key === 'PageUp' && at) {
       event.preventDefault();
-      goToStep(idx - 1);
+      goBack();
       return;
     }
     if (event.key === ' ' && (activeTag === 'BODY' || activeTag === 'MAIN' || activeTag === 'H2')) {
       event.preventDefault();
       if (phase === 'think') toggleHint();
-      else if (phase === 'explore') showOverlap = !showOverlap;
-      else if (phase === 'result') notebookBlankRevealed = !notebookBlankRevealed;
+      else if (phase === 'explore' && !second()) cut = (cut + 1) % 3;
+      else if (phase === 'result' && !side) ruleChoice = ruleChoice === 'smaller' ? '' : 'smaller';
+      else return;
       playSound('click');
-      render();
+      if (phase !== 'think') renderAndTell();
       return;
     }
   }
 
   if (!event.altKey) return;
 
-  if (event.key === 'ArrowRight' && idx < order.length - 1) {
+  if (event.key === 'ArrowRight' && SCREENS[at + 1]) {
     event.preventDefault();
-    goToStep(idx + 1);
-  } else if (event.key === 'ArrowLeft' && idx > 0) {
+    goTo(at + 1);
+  } else if (event.key === 'ArrowLeft' && at) {
     event.preventDefault();
-    goToStep(idx - 1);
+    goBack();
   }
 });
 
 function pickChoice(poll: Poll, ch: Choice) {
-  const asked = app.querySelector('.followup-zone');
+  const right = ch === correctChoiceForPoll(poll);
+  const asked = app.querySelector('.followup-zone, .verdict');
+  if (myChoices[poll] !== ch) tries[poll] += ch;
   myChoices[poll] = ch;
   error = '';
-  playSound(poll !== 'first' && ch === correctChoiceForPoll(poll) ? 'correct' : 'click');
+  playSound(poll !== 'first' && right ? 'correct' : 'click');
   render();
-  if (poll !== 'first') return;
-  // 처음 고르면 아래에 묻는 칸이 생긴다. 화면 밖이면 보이는 곳까지만 내리고, 화면을 못 보는 학생에게는 말로 알린다.
+  // 처음 고르면 아래에 묻는 칸이나 확인하는 그림이 생긴다. 화면 밖이면 보이는 곳까지만 내리고, 화면을 못 보는 학생에게는 말로 알린다.
+  if (poll !== 'first') {
+    if (!asked) app.querySelector('.verdict')!.scrollIntoView({ block: 'nearest' });
+    announce(app.querySelector('.verdict .found')!.textContent!);
+    return;
+  }
   if (!asked) app.querySelector(innerWidth < 700 ? '[data-reason]' : '.after')!.scrollIntoView({ block: 'nearest' });
-  app.querySelector('#step-announce')!.textContent = `${ch}를 골랐어요. 왜 그렇게 생각했나요?`;
+  announce(`${ch}를 골랐어요. 왜 그렇게 생각했나요?`);
 }
 
 // '다음'을 톡톡 두 번 누르면 두 번째 누름이 바뀐 화면의 같은 자리에 들어간다.
-// 앞의 누름으로 단계·창·메뉴가 바뀌었고, 같은 자리를 0.6초 안에 이어서 누른 것만 무시한다.
+// 앞의 누름으로 화면·창·메뉴가 바뀌었고, 같은 자리를 0.6초 안에 이어서 누른 것만 무시한다.
 // 브라우저가 세는 횟수(detail)는 아이패드나 터치를 마우스로 보내는 칠판에서 늘지 않아 시간과 자리로 본다.
-const screenKey = (): string => phase + ['dialog[open]', '.menu[open]', '.after'].filter(s => document.querySelector(s));
+const screenKey = (): string => [at, side, cut, fairCut, trapCut, duelBattleMode, filledPieces === activeDenominators().first[1], ruleChoice === 'smaller'].join() + ['dialog[open]', '.menu[open]', '.more[open]', '.after', '.verdict'].filter(s => document.querySelector(s));
 let lastTap = { screen: '', at: 0, x: 0, y: 0 };
 function skipRepeatedTap(event: MouseEvent) {
   if (event.detail === 0) return; // 키보드로 누른 것
@@ -1587,35 +1339,20 @@ function skipRepeatedTap(event: MouseEvent) {
 window.addEventListener('mousedown', skipRepeatedTap, true);
 window.addEventListener('click', skipRepeatedTap, true);
 
+function toggleFlag(d: number) {
+  pinnedFlags = pinnedFlags.includes(d) ? pinnedFlags.filter(x => x !== d) : [...pinnedFlags, d];
+  playSound('click');
+  renderAndTell();
+}
+
 app.addEventListener('click', async event => {
   const targetEl = event.target as HTMLElement;
-
-  const fillSliceEl = targetEl.closest<SVGElement>('[data-fill-slice]');
-  if (fillSliceEl && fillSliceEl.dataset.fillSlice) {
-    filledPieces = Math.max(1, Math.min(exploreDenominator, Number(fillSliceEl.dataset.fillSlice)));
-    playSound(filledPieces === exploreDenominator ? 'fanfare' : 'click');
-    render();
-    return;
-  }
 
   const svgFlagEl = targetEl.closest<SVGElement>('[data-svg-flag]');
   if (svgFlagEl && svgFlagEl.dataset.svgFlag) {
     const d = Number(svgFlagEl.dataset.svgFlag);
-    pinnedFlags = pinnedFlags.includes(d) ? pinnedFlags.filter(x => x !== d) : [...pinnedFlags, d];
-    playSound('click');
-    render();
+    toggleFlag(d);
     return;
-  }
-
-  const svgActionEl = targetEl.closest<SVGElement>('[data-svg-action]');
-  if (svgActionEl && svgActionEl.dataset.svgAction) {
-    const svgAct = svgActionEl.dataset.svgAction;
-    if (svgAct === 'toggle-fair-cut') {
-      fairCutAligned = !fairCutAligned;
-      playSound(fairCutAligned ? 'correct' : 'click');
-      render();
-      return;
-    }
   }
 
   const button = targetEl.closest<HTMLButtonElement>('button');
@@ -1665,20 +1402,26 @@ app.addEventListener('click', async event => {
   }
 
   // 4단계에서 다시 볼 문제나 답하지 않은 문제로 바로 돌아간다.
-  // 보기가 아니라 문제 제목에 초점을 둔다. 이어서 엔터나 스페이스를 눌러도 답이 골라지지 않게 하려는 것이다.
+  // 초점은 보기가 아니라 문제 제목에 있다. 이어서 엔터나 스페이스를 눌러도 답이 골라지지 않게 하려는 것이다.
   const reviewPoll = button.dataset.reviewPoll;
   if (reviewPoll) {
-    goToStep(order.indexOf('check'));
-    const title = app.querySelector<HTMLElement>(`#${reviewPoll}-title`);
-    title?.closest('section')?.scrollIntoView({ block: 'start' });
-    title?.focus({ preventScroll: true });
+    goTo(SCREENS.indexOf('check') + (reviewPoll === 'transfer' ? 1 : 0));
     return;
   }
 
   // 상단 4단계 탭 직접 클릭 이동
   if (button.dataset.stepIndex !== undefined) {
-    goToStep(Number(button.dataset.stepIndex) + 1);
+    goTo(SCREENS.indexOf(order[Number(button.dataset.stepIndex) + 1]));
     return;
+  }
+
+  // 실험 1·2, 문제 1·2를 오가는 점
+  if (button.dataset.screen) return goTo(Number(button.dataset.screen));
+
+  // 다른 실험 5가지, 더 해 보기 5가지
+  if (button.dataset.side) {
+    playSound('click');
+    return openSide(Number(button.dataset.side));
   }
 
   // 1단계·3단계 확신 온도계 선택
@@ -1691,74 +1434,42 @@ app.addEventListener('click', async event => {
     return;
   }
 
-  // 2단계 실험 카테고리 탭 전환
-  if (button.dataset.exploreTab) {
-    exploreTab = button.dataset.exploreTab as 'all' | 'core' | 'concept' | 'life';
+  // 다른 실험: 수직선 깃발, 시계와 초콜릿
+  if (button.dataset.flagDenom) return toggleFlag(Number(button.dataset.flagDenom));
+  if (button.dataset.realDenom) {
+    realDenom = Number(button.dataset.realDenom);
     playSound('click');
-    render();
-    return;
+    return renderAndTell();
   }
 
-  // 2단계 수직선 단위분수 깃발 꽂기/빼기
-  if (button.dataset.flagDenom !== undefined) {
-    const d = Number(button.dataset.flagDenom);
-    if (pinnedFlags.includes(d)) {
-      pinnedFlags = pinnedFlags.filter(x => x !== d);
-    } else {
-      pinnedFlags = [...pinnedFlags, d];
-    }
-    playSound('click');
-    render();
-    return;
-  }
-
-  // 3단계 숨은 분모 추리 퀴즈 선택
+  // 더 해 보기: 숨은 분모 추리 퀴즈 선택
   if (button.dataset.mysteryDenom !== undefined) {
     const d = Number(button.dataset.mysteryDenom);
     const mSet = currentMysterySet();
     mysteryDenomPick = d;
     playSound(d > mSet.low && d < mSet.high ? 'correct' : 'click');
-    render();
+    renderAndTell();
     return;
   }
 
-  // 4단계 다음 시간 맛보기(2/5와 3/5) 선택
+  // 더 해 보기: 다음 시간 맛보기(2/5와 3/5)
   if (button.dataset.bridgePick) {
     const pick = button.dataset.bridgePick as DuelPick;
     bridgeChoice = pick;
     playSound(pick === 'right' ? 'fanfare' : 'click');
-    render();
+    renderAndTell();
     return;
   }
 
   // 시작 화면에서 이야기 고르기. 하던 이야기를 다시 누르면 고른 답을 그대로 두고 이어서 한다.
   const unitId = button.dataset.unitId;
   if (unitId) {
-    if (unitId === selectedUnitId && !customPair) goToStep(1);
+    if (unitId === selectedUnitId && !customPair) goTo(1);
     else startStory(unitId, null);
     return;
   }
 
-  // 2단계 맞춤 미션에서 해당 실험으로 이동
-  if (button.dataset.gotoExp) {
-    const no = Number(button.dataset.gotoExp);
-    if (exploreTab !== 'all') exploreTab = no <= 2 ? 'core' : no <= 4 ? 'concept' : 'life';
-    playSound('click');
-    render();
-    const box = app.querySelector<HTMLElement>(`.experiment-box[aria-label^="실험 ${no}"], .experiment-box[data-exp="${no}"]`);
-    box?.scrollIntoView({ block: 'center' });
-    box?.querySelector<HTMLElement>('button:enabled')?.focus({ preventScroll: true });
-    return;
-  }
-
-  // 2단계 빠른 등분 인원 버튼 클릭
-  if (button.dataset.quickDenom !== undefined) {
-    playSound('click');
-    setPeople(Number(button.dataset.quickDenom));
-    return;
-  }
-
-  // 3단계 번개 미니게임 카드 선택
+  // 더 해 보기: 번개 미니게임 카드 선택
   if (button.dataset.duelRound !== undefined && button.dataset.duelPick) {
     const r = Number(button.dataset.duelRound);
     const pick = button.dataset.duelPick as DuelPick;
@@ -1775,11 +1486,11 @@ app.addEventListener('click', async event => {
       duelRounds.filter(item => item.id % 2 === 0 && duelPicks[item.id] === item.answer).length,
       duelRounds.filter(item => item.id % 2 === 1 && duelPicks[item.id] === item.answer).length,
     ];
-    render();
+    renderAndTell();
     return;
   }
 
-  // 3단계 분수 기차 줄 세우기
+  // 더 해 보기: 분수 기차 줄 세우기
   if (button.dataset.trainDenom !== undefined) {
     const denom = Number(button.dataset.trainDenom);
     const tPool = currentTrainPool();
@@ -1791,26 +1502,26 @@ app.addEventListener('click', async event => {
       } else {
         playSound('click');
       }
-      render();
+      renderAndTell();
     }
     return;
   }
 
   // 4단계 단어 카드 규칙 퀴즈 선택
   if (button.dataset.ruleChoice) {
-    const picked = button.dataset.ruleChoice as RuleChoice;
-    ruleChoice = picked;
-    notebookBlankRevealed = picked === 'smaller';
-    if (notebookBlankRevealed) playSound('correct');
+    ruleChoice = button.dataset.ruleChoice as RuleChoice;
+    if (ruleChoice !== 'smaller') return renderAndTell(true);
+    playSound('correct');
     render();
+    announce('맞아요! 같은 전체를 똑같이 더 많이 나눌수록 한 조각의 크기는 작아집니다.');
     return;
   }
 
-  // 4단계 친구에게 보내는 설명 편지 선택
+  // 더 해 보기: 친구에게 보내는 설명 편지 선택
   if (button.dataset.letterChoice) {
     friendLetterChoice = button.dataset.letterChoice as LetterChoice;
     if (friendLetterChoice === 'correct') playSound('fanfare');
-    render();
+    renderAndTell();
     return;
   }
 
@@ -1859,10 +1570,11 @@ app.addEventListener('click', async event => {
     playSound('click');
     startStory(selectedUnitId, RANDOM_PAIR_POOL[randomPairIdx++ % RANDOM_PAIR_POOL.length] as [number, number]);
   } else if (action === 'home') {
-    goToStep(0);
+    goTo(0);
   } else if (action === 'open-tools') {
-    teacherToolsOpen = teacherToolsUsed = true;
+    teacherToolsOpen = teacherToolsUsed = !teacherToolsUsed;
     render();
+    if (!teacherToolsUsed) return;
     app.querySelector<HTMLElement>('[data-fold-title="tools"]')!.focus({ preventScroll: true });
     app.querySelector('.teacher-tools')!.scrollIntoView({ block: 'nearest' });
   } else if (action === 'ys-install') {
@@ -1907,7 +1619,7 @@ app.addEventListener('click', async event => {
     if (!canSpeak) return;
     stopSpeech();
     const story = (storyDilemmas[selectedUnitId] ?? storyDilemmas.M01).badge;
-    const u = new SpeechSynthesisUtterance(readFractions(`${story}. ${storyLead().replace(/"/g, '')} ${thinkQuestion()}`));
+    const u = new SpeechSynthesisUtterance(readFractions(`${story}. ${storyLead().replace(/"/g, '')} ${question(activeDenominators().first)}`));
     u.lang = 'ko-KR';
     // 기기에 목소리가 없으면 읽지 못한다. 다시 누르거나 단계를 옮겨 멈춘 것은 실패가 아니다.
     u.onerror = event => {
@@ -1924,18 +1636,25 @@ app.addEventListener('click', async event => {
     patternMode = !patternMode;
     playSound('click');
     render();
-  } else if (action === 'toggle-fair-cut') {
-    fairCutAligned = !fairCutAligned;
-    playSound(fairCutAligned ? 'correct' : 'click');
-    render();
-  } else if (action === 'flag-all') {
-    pinnedFlags = [...FLAG_DENOMS];
-    playSound('fanfare');
-    render();
-  } else if (action === 'flag-reset') {
-    pinnedFlags = [];
+  } else if (action === 'cut') {
+    cut++;
     playSound('click');
-    render();
+    renderAndTell(true);
+  } else if (action === 'fill-piece') {
+    const full = activeDenominators().first[1];
+    filledPieces = filledPieces % full + 1;
+    playSound(filledPieces === full ? 'fanfare' : 'click');
+    renderAndTell();
+  } else if (action === 'fair-cut') {
+    fairCut = !fairCut;
+    playSound(fairCut ? 'correct' : 'click');
+    renderAndTell();
+  } else if (action === 'trap-cut') {
+    trapCut = !trapCut;
+    playSound('click');
+    renderAndTell();
+  } else if (action === 'side-back') {
+    openSide(0);
   } else if (action === 'talk-bell') {
     if (talkSecondsLeft > 0) {
       stopTalkCountdown();
@@ -1976,46 +1695,15 @@ app.addEventListener('click', async event => {
     pickedGroup = ((pickedGroup ?? 0) % 6) + 1;
     playSound('click');
     render();
-  } else if (action === 'toggle-numberline') {
-    visualModel = visualModel === 'numberline' ? 'bar' : 'numberline';
-    render();
-  } else if (action === 'toggle-cup') {
-    visualModel = visualModel === 'cup' ? 'bar' : 'cup';
-    render();
-  } else if (action === 'toggle-overlap') {
-    showOverlap = !showOverlap;
-    render();
-  } else if (action === 'toggle-trap') {
-    showTrapExperiment = !showTrapExperiment;
-    render();
-  } else if (action === 'toggle-reallife') {
-    showRealLife = !showRealLife;
-    render();
   } else if (action === 'toggle-poll-blind') {
     pollBlind = !pollBlind;
     const p = (button.dataset.targetPoll || 'first') as Poll;
     classPollOpen[p] = true;
     render();
   } else if (action === 'less' || action === 'more') {
-    setPeople(Math.max(DENOMINATOR_MIN, Math.min(DENOMINATOR_MAX, peopleNow() + (action === 'more' ? 1 : -1))));
-  } else if (action === 'fill-piece-add') {
-    filledPieces = Math.min(exploreDenominator, filledPieces + 1);
-    if (filledPieces === exploreDenominator) playSound('fanfare');
-    else playSound('click');
-    const fillWholeEl = app.querySelector<HTMLElement>('#fill-whole-box');
-    if (fillWholeEl) fillWholeEl.innerHTML = renderFillWholeContent();
-    syncExploreCompletionDOM();
-  } else if (action === 'fill-piece-full') {
-    filledPieces = exploreDenominator;
-    playSound('fanfare');
-    const fillWholeEl = app.querySelector<HTMLElement>('#fill-whole-box');
-    if (fillWholeEl) fillWholeEl.innerHTML = renderFillWholeContent();
-    syncExploreCompletionDOM();
-  } else if (action === 'fill-piece-reset') {
-    filledPieces = 1;
-    const fillWholeEl = app.querySelector<HTMLElement>('#fill-whole-box');
-    if (fillWholeEl) fillWholeEl.innerHTML = renderFillWholeContent();
-    syncExploreCompletionDOM();
+    people = Math.max(DENOMINATOR_MIN, Math.min(DENOMINATOR_MAX, peopleNow() + (action === 'more' ? 1 : -1)));
+    playSound('click');
+    renderAndTell();
   } else if (action === 'duel-shuffle') {
     duelShuffleCount++;
     const pool = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
@@ -2045,9 +1733,6 @@ app.addEventListener('click', async event => {
   } else if (action === 'train-reset') {
     trainOrder = [];
     render();
-  } else if (action === 'toggle-notebook-blank') {
-    notebookBlankRevealed = true;
-    render();
   } else if (action === 'fill-zeros') {
     const p = (button.dataset.targetPoll || 'first') as Poll;
     pollData[p] ??= emptyCounts();
@@ -2071,8 +1756,8 @@ app.addEventListener('click', async event => {
     pollData[p] = nextCounts;
     classPollOpen[p] = true;
     render();
-  } else if (action === 'next' || action === 'back') {
-    goToStep(order.indexOf(phase) + (action === 'next' ? 1 : -1));
+  } else if (action === 'next') {
+    goTo(at + 1);
   } else if (action === 'next-unit') {
     startStory(button.dataset.nextUnitId || 'M02', null);
   } else if (action === 'print-summary') {
@@ -2114,9 +1799,11 @@ window.addEventListener('popstate', () => {
   if (historyBusy) {
     historyBusy = false; // 앱이 스스로 옮긴 것. 그사이 단계가 또 바뀌었으면 다시 맞춘다
     syncHistory();
-  } else if (order.indexOf(phase) !== historyStep()) {
+  } else if (depth() !== historyStep()) {
     document.querySelectorAll<HTMLDialogElement>('dialog[open]').forEach(dialog => dialog.close());
-    goToStep(historyStep());
+    if (at === historyStep()) openSide(0); // 곁가지 화면에서는 큰 길로 돌아온다
+    else if (SCREENS[historyStep()]) goTo(historyStep());
+    else syncHistory(); // 마지막 화면의 곁가지로 '앞으로' 간 것
   }
 });
 history.scrollRestoration = 'manual'; // 단계마다 길이가 달라 브라우저가 기억한 위치는 맞지 않는다
@@ -2127,7 +1814,6 @@ if (remembered.theme) document.documentElement.setAttribute('data-theme', rememb
 if (remembered.scale) document.documentElement.setAttribute('data-scale', remembered.scale);
 soundEnabled = remembered.sound ?? true;
 if (new URLSearchParams(window.location.search).get('scale') === 'large') document.documentElement.setAttribute('data-scale', 'large');
-exploreDenominator = activeDenominators().first[1];
 render();
 
 // 게시된 주소(/Thinking/)에서만 오프라인 열기를 준비한다. 실패해도 수업에는 영향이 없다.

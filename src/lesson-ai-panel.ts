@@ -1,3 +1,4 @@
+import './lesson-ai.css';
 import { cards } from './cards';
 import { modelContract } from './model-contract';
 import { sensitive, detectSensitiveType } from './privacy';

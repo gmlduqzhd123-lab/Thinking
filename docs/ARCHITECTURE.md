@@ -218,3 +218,4 @@ flowchart TD
 | `units/m01.ts` | M01 단위분수 비교 단원 설정. 카드·예시·분모 쌍·보류 패턴·임계값 |
 | `style.css` | M0 페이지 스타일 |
 | `lesson.css` | 수업 페이지 스타일 (반응형·다크 모드) |
+| `lesson-ai.css` | AI 시험판(`lesson-ai.html`)에만 쓰는 스타일 |

@@ -112,8 +112,8 @@ try {
   await page.click('#qr-share-btn');
   assert.ok(await page.locator('.qr-code-svg').isVisible());
   await page.click('[data-pick-poll="first"][data-pick-choice="A"]');
-  for (let i = 0; i < 3; i++) await page.locator('button[data-action="next"]').press('Enter');
-  assert.match(await page.locator('#step h2').innerText(), /오늘의 발견/);
+  for (let i = 0; i < 5; i++) await page.keyboard.press('PageDown');
+  assert.match(await page.locator('.step-pill.current').innerText(), /오늘의 발견/);
   const outside = await context.newPage();
   assert.equal(await outside.goto(`http://127.0.0.1:${port}/Other/`).then(() => 'opened', () => 'failed'), 'failed');
   await outside.close();
