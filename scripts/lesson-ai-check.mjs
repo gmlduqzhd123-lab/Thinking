@@ -36,13 +36,7 @@ try {
   await page.locator('#lesson-ai-query').fill('example@example.com');
   await page.getByRole('button', { name: 'AI 후보 요청' }).click();
   assert.match(await page.locator('#lesson-ai-result').innerText(), /연락처/);
-  await page.locator('#lesson-ai-query').fill('5가 3보다 크니까 1/5 한 조각이 더 길다고 생각해요.');
-  await page.getByRole('button', { name: 'AI 후보 요청' }).click();
-  await page.getByRole('button', { name: 'AI 요청 취소' }).click();
-  assert.equal(await page.getByRole('button', { name: '교사가 후보 카드 확인' }).count(), 0);
-  assert.match(await page.locator('#lesson-ai-state').innerText(), /취소/);
-  await page.getByRole('button', { name: '모델 준비' }).click();
-  await page.locator('#lesson-ai-state').filter({ hasText: '준비됨' }).waitFor({ timeout: 120000 });
+  // 여기부터는 답이 오지 않게 막는다. 빠른 컴퓨터에서는 취소를 누르기 전에 답이 와 버린다.
   await page.evaluate(() => {
     const original = Worker.prototype.postMessage;
     Worker.prototype.postMessage = function (message, ...rest) {
@@ -50,6 +44,13 @@ try {
       return original.call(this, message, ...rest);
     };
   });
+  await page.locator('#lesson-ai-query').fill('5가 3보다 크니까 1/5 한 조각이 더 길다고 생각해요.');
+  await page.getByRole('button', { name: 'AI 후보 요청' }).click();
+  await page.getByRole('button', { name: 'AI 요청 취소' }).click();
+  assert.equal(await page.getByRole('button', { name: '교사가 후보 카드 확인' }).count(), 0);
+  assert.match(await page.locator('#lesson-ai-state').innerText(), /취소/);
+  await page.getByRole('button', { name: '모델 준비' }).click();
+  await page.locator('#lesson-ai-state').filter({ hasText: '준비됨' }).waitFor({ timeout: 120000 });
   await page.clock.install();
   await page.getByRole('button', { name: 'AI 후보 요청' }).click();
   await page.clock.fastForward(10_100);
